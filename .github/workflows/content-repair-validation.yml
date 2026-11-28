@@ -1,0 +1,39 @@
+name: Activity Content Repair Validation
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'scripts/activity_content_repair.py'
+      - 'scripts/tests/test_activity_content_repair.py'
+      - 'src/main/resources/db/migration/**'
+      - '.github/workflows/content-repair-validation.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-content-repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: hobbytree_content_ci
+          POSTGRES_PASSWORD: isolated-content-test-only
+        ports: ['55446:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CONTENT_REPAIR_TEST_DSN: postgresql://127.0.0.1:55446/hobbytree_content_ci
+      PGUSER: postgres
+      PGPASSWORD: isolated-content-test-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned database driver
+        run: |
+          python3 -m venv "$RUNNER_TEMP/content-tests"
+          "$RUNNER_TEMP/content-tests/bin/pip" install -r scripts/item-export-requirements.txt
+      - name: Apply, restore, concurrency and history preservation
+        run: '"$RUNNER_TEMP/content-tests/bin/python" -m unittest discover -s scripts/tests -p test_activity_content_repair.py -v'
