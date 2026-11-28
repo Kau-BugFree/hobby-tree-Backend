@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Approved API image replacement only. Fixed installed runner; no arbitrary commands.",
+  "parameters": {
+    "Manifest": {"type": "String", "interpolationType": "ENV_VAR", "allowedPattern": "^[A-Za-z0-9+/]{1,8000}={0,2}$"}
+  },
+  "mainSteps": [{
+    "action": "aws:runShellScript", "name": "imageRelease",
+    "precondition": {"StringEquals": ["platformType", "Linux"]},
+    "inputs": {"timeoutSeconds": "3600", "runCommand": [
+      "set -eu",
+      "test -n \"${SSM_Manifest:-}\"",
+      "exec /usr/bin/python3 /opt/hobbytree-ai-release/runner.py"
+    ]}
+  }]
+}
