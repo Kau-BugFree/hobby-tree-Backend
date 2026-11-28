@@ -1,0 +1,54 @@
+name: Activity Content Contract Validation
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'docs/activity-content-edit-restore-contract.md'
+      - 'scripts/tests/test_activity_content_contract.py'
+      - 'src/main/resources/db/migration/**'
+      - '.github/workflows/content-contract-validation.yml'
+permissions:
+  contents: read
+jobs:
+  content-contract:
+    name: Content editing and cross-cluster restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: hobbytree_contract_ci
+          POSTGRES_PASSWORD: isolated-contract-only
+        ports: ['55447:5432']
+        options: >-
+          --label hobbytree.content-contract-test=1
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      restored:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: hobbytree_contract_restore_ci
+          POSTGRES_PASSWORD: isolated-contract-only
+        ports: ['55448:5432']
+        options: >-
+          --label hobbytree.content-contract-test=1
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CONTENT_CONTRACT_TEST_DSN: postgresql://127.0.0.1:55447/hobbytree_contract_ci
+      CONTENT_CONTRACT_TARGET_DSN: postgresql://127.0.0.1:55448/hobbytree_contract_restore_ci
+      CONTENT_CONTRACT_SOURCE_CONTAINER: ${{ job.services.postgres.id }}
+      CONTENT_CONTRACT_TARGET_CONTAINER: ${{ job.services.restored.id }}
+      PGUSER: postgres
+      PGPASSWORD: isolated-contract-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned database driver
+        run: |
+          python3 -m venv "$RUNNER_TEMP/content-tests"
+          "$RUNNER_TEMP/content-tests/bin/pip" install -r scripts/item-export-requirements.txt
+      - name: Content version, locking, restricted role and logical restore
+        run: '"$RUNNER_TEMP/content-tests/bin/python" -m unittest discover -s scripts/tests -p test_activity_content_contract.py -v'
