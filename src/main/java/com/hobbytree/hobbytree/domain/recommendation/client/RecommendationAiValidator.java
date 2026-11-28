@@ -187,9 +187,10 @@ public class RecommendationAiValidator {
   /** Resolves a validated custom value or preset; null keeps an unanswered limit unknown. */
   private static Integer limit(
       JsonNode request, String question, String custom, Map<String, Integer> values) {
-    return request.path("custom_values").hasNonNull(custom)
-        ? request.path("custom_values").path(custom).asInt()
-        : values.get(answer(request, question));
+    if (request.path("custom_values").hasNonNull(custom)) {
+      return request.path("custom_values").path(custom).asInt();
+    }
+    return values.get(answer(request, question));
   }
 
   private static String answer(JsonNode request, String key) {

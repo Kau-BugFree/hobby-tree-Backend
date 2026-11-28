@@ -348,6 +348,39 @@ class FullQuestionnaireIntegrationTests extends IntegrationTestSupport {
     assertThat(result(latest).path("engineResult").path("follow_up_questions")).isEmpty();
   }
 
+  @Test
+  void unknownTimeLimitPersistsConfirmationAndReplaysWithoutAnotherAiCall() throws Exception {
+    var input = questionnaire();
+    ((ObjectNode) input.path("answers")).put("q06", "아직 모르겠어요");
+    var upstream = fixture("response");
+    for (var recommendation : upstream.path("recommendations")) {
+      for (var activity : recommendation.path("activities")) {
+        ((ObjectNode) activity).put("status", "needs_confirmation");
+        ((tools.jackson.databind.node.ArrayNode) activity.path("confirmation_required"))
+            .add("가능한 시간을 확인해 주세요.");
+      }
+    }
+    doReturn(upstream).when(ai).recommend(any());
+    ready(input);
+    var created = create("unknown-time", 1, List.of());
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    var engine = result(created).path("engineResult");
+    assertThat(engine.path("status").asText()).isEqualTo("recommended");
+    assertThat(engine.path("recommendations")).hasSize(3);
+    for (var recommendation : engine.path("recommendations")) {
+      for (var activity : recommendation.path("activities")) {
+        assertThat(activity.path("status").asText()).isEqualTo("needs_confirmation");
+        assertThat(activity.path("confirmation_required")).isNotEmpty();
+      }
+    }
+    assertThat(result(create("unknown-time", 1, List.of()))).isEqualTo(result(created));
+    assertThat(
+            result(http("GET", "/api/v1/recommendations/latest", null, null)).path("engineResult"))
+        .isEqualTo(engine);
+    assertThat(count("recommendations")).isEqualTo(1);
+    verify(ai, times(1)).recommend(any());
+  }
+
   private void ready(ObjectNode request) throws Exception {
     var saved = save(request, 0);
     assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
