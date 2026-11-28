@@ -5,6 +5,7 @@ on:
     paths:
       - 'docs/activity-content-edit-restore-contract.md'
       - 'scripts/tests/test_activity_content_contract.py'
+      - 'scripts/item-export-requirements.txt'
       - 'src/main/resources/db/migration/**'
       - '.github/workflows/content-contract-validation.yml'
 permissions:
