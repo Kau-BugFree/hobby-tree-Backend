@@ -365,6 +365,8 @@ class FullQuestionnaireIntegrationTests extends IntegrationTestSupport {
     var created = create("unknown-time", 1, List.of());
     assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
     var engine = result(created).path("engineResult");
+    assertThat(engine.path("status").asText()).isEqualTo("recommended");
+    assertThat(engine.path("recommendations")).hasSize(3);
     for (var recommendation : engine.path("recommendations")) {
       for (var activity : recommendation.path("activities")) {
         assertThat(activity.path("status").asText()).isEqualTo("needs_confirmation");
