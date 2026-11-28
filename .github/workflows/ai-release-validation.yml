@@ -24,3 +24,6 @@ jobs:
         run: python3 -m unittest discover -s deploy/ai-release -p 'test_*.py' -v
       - name: Real disposable Compose success and rollback
         run: python3 deploy/ai-release/integration.py
+      - name: Actual SSM regexp parser and payload boundaries
+        working-directory: deploy/ai-release
+        run: GOTOOLCHAIN=local go test -v ssm_pattern_test.go
