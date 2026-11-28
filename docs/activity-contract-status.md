@@ -70,6 +70,6 @@ API-31~33의 내부 회원 검사는 #249 변경에서 보완했다. 위 표는 
 - [#127](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/127): nullable 및 새 커서400 초기화의 실제 FE 확인. 사용자 MVP 결정과 역할별 수신/승인을 구분한다.
 - [#129](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/129): 신규 시작에서 하나라도 isRequired=false/null인 실행 단계를 거절한다. 과거 스냅샷의 선택 단계·완료/삭제 재요청 의미는 보존한다. 공개 writer 도입 시 검증 위치·DB 제약은 #130의 편집 규약에서 별도 검토한다.
 - [#130](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/130): [편집·버전·복원 규약](activity-content-edit-restore-contract.md)과 두 PostgreSQL 클러스터 격리 검증을 정리했다. 일반 writer API·운영 권한 변경·실제 DB 복원은 미실행이며 기술 검증 성공을 운영 승인으로 바꾸지 않는다.
-- [#242](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/242): 이미지 자산 소유권·불변 파일명·교체/삭제와 과거 스냅샷 파일 보존.
+- [#242](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/242): [이미지 보존·조회 규약](activity-image-retention.md). 참조 중 보존·자동 삭제 없음, 비공개 원본·인증 후 만료 URL 방향 확정. 읽기 전용 참조 조사와 격리 검증을 준비했으며 실제 자산 레지스트리·조회 전환·운영 설정은 후속이다. [현재 카탈로그 재점검](activity-catalog-audit-20261128.md)은 보관 자료 기준이며 운영 재조회가 아니다.
 - [#249](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/249)의 API-31~33 익명화 회원 직접 호출 차단은 #251로 병합됐으며 이 이슈는 종료됐다.
 - 전역 COMMON429, 대량 부하, 실제 계정/앱·코치 연결 E2E, 과거 기록 정비와 운영 적용은 이번 문서 동기화의 완료 범위가 아니다.
