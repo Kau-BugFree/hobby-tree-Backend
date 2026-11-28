@@ -1,0 +1,31 @@
+name: AI release validation
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - deploy/ai-release/**
+      - .github/workflows/ai-image-release.yml
+      - .github/workflows/ai-release-validation.yml
+permissions:
+  contents: read
+jobs:
+  isolated:
+    name: Image-only release and rollback (no AWS or providers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.9'}
+      - name: Failure injection and preservation contracts
+        env:
+          PYTHONPATH: deploy/ai-release
+        run: python3 -m unittest discover -s deploy/ai-release -p 'test_*.py' -v
+      - name: Real disposable Compose success and rollback
+        run: python3 deploy/ai-release/integration.py
+      - name: Actual SSM regexp parser and payload boundaries
+        working-directory: deploy/ai-release
+        run: GOTOOLCHAIN=local go test -v ssm_pattern_test.go
+      - name: Real firewall in a new isolated network namespace
+        run: sudo python3 deploy/ai-release/netns_probe.py
