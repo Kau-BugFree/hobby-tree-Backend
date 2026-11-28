@@ -11,7 +11,7 @@ from unittest.mock import patch
 from contracts import (REGISTRY, compose_contract, fingerprint, runtime_contract, scan_gate, validate_manifest)
 from dispatch import manifest_path
 from drain import rules
-from runner import DockerHost, atomic, execute, exclusive, tree_digest
+from runner import DockerHost, atomic, execute, exclusive, recover, tree_digest
 
 
 def manifest():
@@ -114,6 +114,8 @@ class FakeHost:
     def preflight(self): self.step("preflight")
     def pull(self): self.step("pull")
     def scan(self): self.step("scan")
+    def validate_recovery(self, prior):
+        self.step("validate_snapshot")
     def drain(self):
         self.guard = True; self.step("drain")
     def switch(self, rollback=False):
@@ -134,6 +136,7 @@ class StateMachineTest(unittest.TestCase):
     def run_case(self, fail=None, rollback_fail=False):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); host = FakeHost(root, fail, rollback_fail)
+            (root / "original-compose").write_bytes(b"original")
             if fail:
                 with self.assertRaises(ValueError): execute(host, root, manifest())
             else: execute(host, root, manifest())
@@ -170,6 +173,50 @@ class StateMachineTest(unittest.TestCase):
         self.assertEqual(journal["stage"], "recovery_required")
         self.assertTrue(host.guard)
         self.assertEqual(journal["manifestHash"], fingerprint(manifest()))
+
+    def test_recovery_before_mutation_does_not_restart_and_retains_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp); host = FakeHost(work)
+            prior = {"manifestHash": fingerprint(manifest()), "stage": "preflight", "createdNs": 1}
+            raw = json.dumps(prior).encode(); (work / "journal.json").write_bytes(raw)
+            recover(host, work, manifest(), prior)
+            self.assertEqual(host.events, ["rollback_verify"])
+            self.assertEqual((work / "journal.json").read_bytes(), raw)
+            self.assertTrue((work / "recovered").exists())
+            with self.assertRaisesRegex(ValueError, "ALREADY_RECOVERED"):
+                recover(host, work, manifest(), prior)
+            self.assertEqual(host.events, ["rollback_verify"])
+
+    def test_recovery_after_mutation_preserves_new_dialogue_and_requires_same_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp); host = FakeHost(work)
+            prior = {"manifestHash": fingerprint(manifest()), "stage": "switching", "trafficGuardStarted": True,
+                     "createdNs": 1}
+            host.switch(); host.events.clear()
+            altered = manifest(); altered["id"] = "different"
+            with self.assertRaises(ValueError): recover(host, work, altered, prior)
+            self.assertEqual(host.events, [])
+            recover(host, work, manifest(), prior)
+            self.assertEqual(host.events, ["validate_snapshot", "drain", "rollback", "rollback_verify", "open"])
+            self.assertEqual((work / "sessions").read_bytes(), b"original plus new dialogue")
+
+    def test_superseded_recovery_never_drains(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); work = root / "old"; work.mkdir()
+            newer = root / "new"; newer.mkdir()
+            (newer / "journal.json").write_text(json.dumps({"createdNs": 2, "stage": "completed"}))
+            host = FakeHost(work)
+            prior = {"manifestHash": fingerprint(manifest()), "stage": "switching", "createdNs": 1}
+            with self.assertRaisesRegex(ValueError, "SUPERSEDED"): recover(host, work, manifest(), prior)
+            self.assertEqual(host.events, [])
+
+    def test_missing_snapshot_never_stops_service(self):
+        with tempfile.TemporaryDirectory() as temp:
+            host = DockerHost.__new__(DockerHost); host.work = Path(temp)
+            host.base = ["docker", "compose"]; host.m = manifest()
+            with patch("runner.command") as call, self.assertRaises(FileNotFoundError):
+                host.switch(rollback=True)
+            call.assert_not_called()
 
     def test_lock_excludes_other_process(self):
         with tempfile.TemporaryDirectory() as temp:

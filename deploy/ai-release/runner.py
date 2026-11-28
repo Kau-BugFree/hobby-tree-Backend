@@ -67,6 +67,14 @@ def trusted_directory(path):
     return p
 
 
+def file_digest(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def tree_digest(directory):
     root = Path(directory)
     require(root.is_dir() and not root.is_symlink(), "ASSET_TREE_REQUIRED")
@@ -74,8 +82,7 @@ def tree_digest(directory):
     for p in sorted(root.rglob("*")):
         require(not p.is_symlink(), "ASSET_SYMLINK")
         if p.is_file():
-            with p.open("rb") as f:
-                hashes[str(p.relative_to(root))] = hashlib.file_digest(f, "sha256").hexdigest()
+            hashes[str(p.relative_to(root))] = file_digest(p)
     require(hashes, "EMPTY_ASSET_TREE")
     return fingerprint(hashes)
 
@@ -98,8 +105,7 @@ class DockerHost:
         for name, expected in self.p["protectedFiles"].items():
             p = Path(name)
             require(not p.is_symlink() and p.is_file(), "ASSET_MISSING")
-            with p.open("rb") as f:
-                require(hashlib.file_digest(f, "sha256").hexdigest() == expected, "ASSET_OR_CONFIG_DRIFT")
+            require(file_digest(p) == expected, "ASSET_OR_CONFIG_DRIFT")
         for directory, expected in self.p["protectedTrees"].items():
             require(tree_digest(directory) == expected, "ASSET_TREE_DRIFT")
 
@@ -161,8 +167,9 @@ class DockerHost:
         time.sleep(180)  # Let existing requests finish; NEW connections alone are rejected.
 
     def switch(self, rollback=False):
-        command(self.base + ["stop", "-t", "40", self.m["service"]], timeout=90)
         raw = (self.work / ("original-compose" if rollback else "candidate-compose")).read_bytes()
+        require(raw, "COMPOSE_SNAPSHOT_EMPTY")
+        command(self.base + ["stop", "-t", "40", self.m["service"]], timeout=90)
         atomic(self.compose, raw)
         command(self.base + ["up", "-d", "--no-deps", "--no-build", "--pull", "never",
                              "--force-recreate", "--wait", "--wait-timeout", "600", self.m["service"]], timeout=680)
@@ -178,9 +185,15 @@ class DockerHost:
         command(["python3", str(Path(__file__).with_name("drain.py")), "open", self.p["privateIp"],
                  str(self.target["port"])])
 
+    def validate_recovery(self, prior):
+        original = self.work / "original-compose"
+        require(original.is_file() and not original.is_symlink()
+                and file_digest(original) == prior["snapshotHash"], "RECOVERY_SNAPSHOT_MISSING_OR_CHANGED")
+
 
 def execute(host, work, manifest):
-    journal = {"id": manifest["id"], "manifestHash": fingerprint(manifest), "stage": "preflight", "paidCalls": 0}
+    journal = {"id": manifest["id"], "manifestHash": fingerprint(manifest), "stage": "preflight", "paidCalls": 0,
+               "createdNs": time.time_ns()}
     def save(stage):
         journal["stage"] = stage
         write_json(work / "journal.json", journal)
@@ -190,6 +203,8 @@ def execute(host, work, manifest):
         host.preflight()
         host.pull()
         host.scan()
+        journal["snapshotHash"] = file_digest(work / "original-compose")
+        journal["trafficGuardStarted"] = True
         save("draining")  # Write before mutations, so an interrupted attempt is never mistaken for success.
         draining = True
         host.drain()
@@ -201,6 +216,7 @@ def execute(host, work, manifest):
         save("completed")
     except BaseException as error:
         journal["failure"] = type(error).__name__  # no command stderr or secrets
+        journal["failureStage"] = journal["stage"]
         if isinstance(error, ValueError) and re.fullmatch(r"[A-Z_]+(?::[a-z0-9_-]+)?", str(error)):
             journal["code"] = str(error)
         save("failed")
@@ -210,12 +226,33 @@ def execute(host, work, manifest):
                 host.verify(rollback=True)
                 host.open()
                 save("rolled_back")
-            except BaseException:
+            except BaseException as rollback_error:
+                journal["rollbackFailure"] = type(rollback_error).__name__
                 save("recovery_required")  # Leave our traffic guard, images and all data intact.
         else:
             save("rejected")
         raise
     return journal
+
+
+def recover(host, work, manifest, prior):
+    require(not (work / "recovered").exists(), "ALREADY_RECOVERED")
+    require(prior["manifestHash"] == fingerprint(manifest)
+            and prior["stage"] not in ("completed", "rolled_back", "rejected"), "RECOVERY_NOT_APPLICABLE")
+    for other in work.parent.glob("*/journal.json"):
+        if other.parent != work:
+            require(json.loads(other.read_bytes())["createdNs"] < prior["createdNs"], "RECOVERY_SUPERSEDED")
+    if prior.get("trafficGuardStarted"):
+        host.validate_recovery(prior)
+        host.drain()
+        host.switch(rollback=True)
+        host.verify(rollback=True)
+        host.open()
+    else:
+        # A crash during read-only preflight/pull must not require a nonexistent backup or restart the API.
+        host.verify(rollback=True)
+    write_json(work / ("recovery-" + str(time.time_ns()) + ".json"), {"status": "rolled_back"})
+    atomic(work / "recovered", b"true")
 
 
 @contextlib.contextmanager
@@ -243,16 +280,9 @@ def main():
         work = root / manifest["id"]
         if args.recover:
             prior = json.loads((work / "journal.json").read_bytes())
-            require(prior["manifestHash"] == fingerprint(manifest)
-                    and prior["stage"] not in ("completed", "rolled_back", "rejected"), "RECOVERY_NOT_APPLICABLE")
             host = DockerHost(policy, manifest, work)
-            host.drain()
-            host.switch(rollback=True)
-            host.verify(rollback=True)
-            host.open()
-            write_json(work / ("recovery-" + str(time.time_ns()) + ".json"), {"status": "rolled_back"})
             # Keep the original failure record verbatim.
-            atomic(work / "recovered", b"true")
+            recover(host, work, manifest, prior)
         else:
             for old in root.glob("*/journal.json"):
                 require(json.loads(old.read_bytes())["stage"] in ("completed", "rolled_back", "rejected")

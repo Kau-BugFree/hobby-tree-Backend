@@ -90,11 +90,14 @@ API health만 호출하며 STT/Haiku/상품 API 유료 검증은 하지 않는�
   재부팅 시 iptables가 소실될 수 있으므로 운영자의 공개 차단 확인이 먼저 필요하다.
 - 별도 복구 승인 후 동일 manifest를 `SSM_Manifest` 환경변수로 전달하여 설치된 `runner.py --recover`를 실행한다.
   원본 journal은 보존하고 새로운 recovery receipt를 남긴다. 성공할 때만 차단 해제한다. generic SSM shell 권한을 CI 역할에 주지 않는다.
+  이미 복구된 요청이나 더 나중의 배포가 있는 요청은 재실행하지 못한다. 변경 전 중단은 현재 이전 이미지를 검증하기만 하며,
+  변경 후 중단은 원본 Compose의 저장된 SHA-256을 먼저 확인한 뒤에만 차단/복구한다.
 - 화이트리스트 외 설정 변경·데이터 손상 발견은 자동 해소하지 않는다. 서버를 임의 정지하거나 자산을 덮어쓰지 않는다.
 
 ## 검증 및 시간
 
 `python3 -m unittest discover -s deploy/ai-release -p 'test_*.py' -v`는 무통신 실패 주입 시험이다.
+실행기는 Amazon Linux 2023의 Python 3.9 표준 라이브러리만 사용하며 CI도 3.9로 검증한다.
 `integration.py`는 **로컬 Docker 전용** 가짜 API와 신규 전용 볼륨을 사용해 실제 재생성/실패 복구/대화 보존을 확인한다.
 호스트 GPU, 실모델·실색인/Secret, 유료 provider, 운영 DB는 접근하지 않는다.
 
