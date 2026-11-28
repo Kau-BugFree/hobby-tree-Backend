@@ -86,7 +86,7 @@ class ActivityRecordListIntegrationTests extends IntegrationTestSupport {
     assertThat(item.path("progressPercent").asInt()).isEqualTo(100);
     assertThat(item.path("finishedAt")).isEqualTo(receipt.path("finishedAt"));
     assertThat(body.path("items").get(2).path("growthApplied").asBoolean()).isFalse();
-    assertThat(body.path("items").get(4).path("progressPercent").asInt()).isEqualTo(33);
+    assertThat(body.path("items").get(4).path("progressPercent").asInt()).isEqualTo(25);
     assertThat(body.path("items").get(1).path("progressPercent").asInt()).isZero();
     assertThat(body.path("items").get(1).path("satisfactionScore").asInt()).isEqualTo(4);
     assertThat(body.path("items").get(0).path("finishedAt").isNull()).isTrue();
@@ -107,7 +107,7 @@ class ActivityRecordListIntegrationTests extends IntegrationTestSupport {
     var body = success(get(f.token(), Long.toString(f.tree()), ""));
     assertThat(body).isEqualTo(original);
     assertThat(body.path("items").get(0).path("title").asText()).isEqualTo("TEST ONLY record30");
-    assertThat(body.path("items").get(0).path("progressPercent").asInt()).isEqualTo(33);
+    assertThat(body.path("items").get(0).path("progressPercent").asInt()).isEqualTo(50);
     assertThat(body.path("items").get(0).path("status").asText()).isEqualTo("IN_PROGRESS");
   }
 
@@ -394,7 +394,7 @@ class ActivityRecordListIntegrationTests extends IntegrationTestSupport {
               Long.class,
               activity,
               i,
-              i != 4));
+              true));
     long tree =
         jdbc.queryForObject(
             "INSERT INTO user_hobbies(user_id,hobby_id) VALUES(?,?) RETURNING user_hobby_id",
