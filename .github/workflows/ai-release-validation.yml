@@ -27,3 +27,5 @@ jobs:
       - name: Actual SSM regexp parser and payload boundaries
         working-directory: deploy/ai-release
         run: GOTOOLCHAIN=local go test -v ssm_pattern_test.go
+      - name: Real firewall in a new isolated network namespace
+        run: sudo python3 deploy/ai-release/netns_probe.py

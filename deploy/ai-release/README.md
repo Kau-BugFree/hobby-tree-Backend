@@ -102,6 +102,8 @@ API health만 호출하며 STT/Haiku/상품 API 유료 검증은 하지 않는�
 `python3 -m unittest discover -s deploy/ai-release -p 'test_*.py' -v`는 무통신 실패 주입 시험이다.
 실행기는 Amazon Linux 2023의 Python 3.9 표준 라이브러리만 사용하며 CI도 3.9로 검증한다.
 `integration.py`는 **로컬 Docker 전용** 가짜 API와 신규 전용 볼륨을 사용해 실제 재생성/실패 복구/대화 보존을 확인한다.
+`netns_probe.py`는 새로 분리한 로컬 네트워크 namespace에서만 실제 iptables 차단·해제를 확인한다.
+방화벽 조회 오류/lock 실패를 규칙 부재로 간주하지 않으며, 규칙 제거 후 재조회가 성공해야 공개 재개를 인정한다.
 호스트 GPU, 실모델·실색인/Secret, 유료 provider, 운영 DB는 접근하지 않는다.
 
 설치 후 서비스 중단 예상은 **약 4~15분**(180초 drain + 콜드 스타트 최대600초, 실패 복구 추가 최대 약11분).
