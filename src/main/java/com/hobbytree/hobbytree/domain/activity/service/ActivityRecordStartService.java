@@ -77,6 +77,7 @@ public class ActivityRecordStartService {
     if (activity.getHobbyStage().getStageNumber() > tree.getCurrentStageNumber())
       throw new ProjectException(ActivityRecordErrorCode.STAGE_LOCKED);
     var content = details.detail(userId, request.activityId());
+    // New starts require every step; resumed records above retain their original snapshot policy.
     if (content.title().isBlank()
         || content.steps().isEmpty()
         || content.steps().stream()
@@ -84,10 +85,9 @@ public class ActivityRecordStartService {
                 step ->
                     step.title() == null
                         || step.title().isBlank()
-                        || step.isRequired() == null
+                        || !Boolean.TRUE.equals(step.isRequired())
                         || step.description() == null
-                        || step.description().isBlank())
-        || content.steps().stream().noneMatch(step -> Boolean.TRUE.equals(step.isRequired())))
+                        || step.description().isBlank()))
       throw new ProjectException(ActivityRecordErrorCode.NOT_STARTABLE);
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     var record = records.saveAndFlush(ActivityRecord.start(tree, activity, now));

@@ -7,8 +7,8 @@ Issue #234. develop e03b77a의 API-26/27·V29를 기준으로 한다.
 
 - ACTIVE 회원의 본인 기록만 저장한다. 타인/없는 기록은 RECORD404_1이다.
 - 회원→소유 나무→소유 기록 순서로 잠그고 ACTIVE 나무·IN_PROGRESS·시작 snapshot·expectedVersion을 재검증한다.
-- completedStepIds는 필수이며 []로 전체 해제한다. 모든 ID는 시작 snapshot에 속해야 하고 중복이 없어야 한다. 순서를 강제하지 않으며 선택 단계는 완료 목록에만 포함한다.
-- 필수 완료 비율을 정수 내림한다. 100%여도 IN_PROGRESS이며 성장·종료·피드백은 변경하지 않는다.
+- completedStepIds는 필수이며 []로 전체 해제한다. 모든 ID는 시작 snapshot에 속해야 하고 중복이 없어야 한다. 순서를 강제하지 않는다. 신규 시작은 모든 실행 단계가 필수다. 정책 이전 스냅샷의 선택 단계만 완료 목록에 포함하고 진행률에는 반영하지 않는다.
+- 시작 스냅샷의 필수 완료 비율을 정수 내림한다. 모든 단계 필수 정책으로 시작한 새 기록은 전체 단계가 분모다. 100%여도 IN_PROGRESS이며 성장·종료·피드백은 변경하지 않는다.
 - 타입 오류·필수 누락·양수가 아닌 버전은 COMMON400_1, snapshot 밖/중복 ID·0~86400 밖 시간은 RECORD400_2다. JSON 정수의 소수 절삭·문자열 변환은 거절한다.
 - 같은 값이라도 현재 expectedVersion으로 성공 저장하면 version+1이다. stale retry는 RECORD409_3이다. 단계 체크 전체 교체와 부모 version CAS·시간 저장은 같은 트랜잭션이며 실패하면 전부 rollback한다.
 - updatedAt은 DB clock_timestamp와 직전 시각+1µs 중 큰 값이다. 잠금 대기 전 트랜잭션 시작 시각을 사용하지 않으며 DB 저장 정밀도로 응답한다.

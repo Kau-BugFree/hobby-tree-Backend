@@ -1,6 +1,6 @@
 # 활동 API 계약·구현 상태 대조
 
-확인일 2026-11-19(Asia/Seoul), 기준 develop `9496dc25ab69905d9e0d8ac96baf0159564bd8af`와 Issue #249의 서비스 회원 검사 보완.
+모든 단계 필수 정책 확인일 2026-11-28(Asia/Seoul), 기준 develop `a29e1cd3fd3f9948fda8b819bd09fea78ce2f7a6`.
 이 문서와 [활동 APIv2 명세](api-v2-activities.md)는 확정 계약과 코드의 현재 상태를 함께 기록한다.
 운영 API/DB·실제 계정/앱 상태는 이번 작업에서 확인하거나 변경하지 않았다.
 
@@ -60,16 +60,16 @@ API-31~33의 내부 회원 검사는 #249 변경에서 보완했다. 위 표는 
 ## 원본 보존과 문서 역할
 
 - 팀 APIv2.md의 API-23~33·50만 수정한다. 활동 외 API/도메인 본문은 바이트 내용으로 대조해 보존하고 원본 백업·수정 차이를 별도로 보관한다.
-- 저장소의 api-v2-activities.md는 수정한 원본 활동 파트와 같은 내용이다. 원본의 응답 예시와 기존 번호를 유지하고 새 응답 필드나 endpoint를 추정 추가하지 않는다.
+- 저장소의 api-v2-activities.md는 원본 활동 파트를 바탕으로 확정 정책을 반영한 개발 계약이다. 2026-11-28 #129 보완은 저장소 문서에 반영하며 외부 APIv2.md/PDF 재발행과 구분한다. 원본의 응답 예시와 기존 번호를 유지하고 새 응답 필드나 endpoint를 추정 추가하지 않는다.
 - activity-start/detail/progress/completion/list/deletion, saved-activity 문서는 현재 계약과 API별 도입 이력을 구분한다. 과거 SHA·검증 수치는 당시 기록이며 현재 CI 증거로 재사용하지 않는다.
 - API-25 초기 계획·성장 원장 도입 문서의 Draft/미구현 표기는 이력 절로 옮겼다. 현재 구현 상태는 위 표, 상세 계약은 활동 APIv2가 기준이다.
 
 ## 남아 있는 확인·작업
 
-- [#126](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/126): 실제 콘텐츠 수령/정비. 기존 누락값을 임의 제목·true/false로 채우지 않는다.
+- [#126](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/126): 별도 승인으로 원문 지시문 제목·모든 단계 필수 정책의 386개 활동·1,313개 단계 정비 완료. 기존 기록 보존 및 적용 검증 완료, 실제 앱 E2E는 남아 있다.
 - [#127](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/127): nullable 및 새 커서400 초기화의 실제 FE 확인. 사용자 MVP 결정과 역할별 수신/승인을 구분한다.
-- [#129](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/129): 정비 후 공개 콘텐츠 제약 강화. API-26의 시작 거절이 이미 구현된 사실과 구분한다.
+- [#129](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/129): 신규 시작에서 하나라도 isRequired=false/null인 실행 단계를 거절한다. 과거 스냅샷의 선택 단계·완료/삭제 재요청 의미는 보존한다. 공개 writer 도입 시 검증 위치·DB 제약은 #130의 편집 규약에서 별도 검토한다.
 - [#130](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/130): 콘텐츠 writer/버전·복원 운영 규약. 기술 trigger·스냅샷 검증 성공을 운영 승인으로 바꾸지 않는다.
 - [#242](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/242): 이미지 자산 소유권·불변 파일명·교체/삭제와 과거 스냅샷 파일 보존.
-- [#249](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/249)의 API-31~33 익명화 회원 직접 호출 차단은 이번 변경에서 구현했다. PR 병합·운영 반영 완료를 뜻하지 않는다.
+- [#249](https://github.com/Kau-BugFree/hobby-tree-Backend/issues/249)의 API-31~33 익명화 회원 직접 호출 차단은 #251로 병합됐으며 이 이슈는 종료됐다.
 - 전역 COMMON429, 대량 부하, 실제 계정/앱·코치 연결 E2E, 과거 기록 정비와 운영 적용은 이번 문서 동기화의 완료 범위가 아니다.
