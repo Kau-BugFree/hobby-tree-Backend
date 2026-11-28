@@ -38,8 +38,6 @@ jobs:
     env:
       CONTENT_CONTRACT_TEST_DSN: postgresql://127.0.0.1:55447/hobbytree_contract_ci
       CONTENT_CONTRACT_TARGET_DSN: postgresql://127.0.0.1:55448/hobbytree_contract_restore_ci
-      CONTENT_CONTRACT_SOURCE_CONTAINER: ${{ job.services.postgres.id }}
-      CONTENT_CONTRACT_TARGET_CONTAINER: ${{ job.services.restored.id }}
       PGUSER: postgres
       PGPASSWORD: isolated-contract-only
     steps:
@@ -51,4 +49,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/content-tests"
           "$RUNNER_TEMP/content-tests/bin/pip" install -r scripts/item-export-requirements.txt
       - name: Content version, locking, restricted role and logical restore
+        env:
+          CONTENT_CONTRACT_SOURCE_CONTAINER: ${{ job.services.postgres.id }}
+          CONTENT_CONTRACT_TARGET_CONTAINER: ${{ job.services.restored.id }}
         run: '"$RUNNER_TEMP/content-tests/bin/python" -m unittest discover -s scripts/tests -p test_activity_content_contract.py -v'
