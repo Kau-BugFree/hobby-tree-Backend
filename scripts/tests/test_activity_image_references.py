@@ -115,6 +115,40 @@ class ImageReferenceTests(unittest.TestCase):
         self.assertEqual(self.inventory(), [
             ('activity_record_contents', '1', '$', None, 'unknown_snapshot_schema_or_shape')])
 
+    def test_hidden_asset_keys_in_known_collections_are_blockers(self):
+        self.snapshot({'thumbnailUrl': None,
+            'steps': [{'imageUrl': None, 'assetKey': 'activity-images/old.png'}],
+            'materials': [{'name': 'TEST ONLY', 'assetKey': 'activity-images/material.png'}]})
+        rows = self.inventory()
+        self.assertEqual({r[2] for r in rows if r[4] == 'unknown_snapshot_nested_shape'},
+                         {'steps.0', 'materials.0'})
+
+    def test_known_scalar_fields_cannot_hide_nested_assets(self):
+        self.snapshot({'thumbnailUrl': None, 'description': {'assetKey': 'hidden'},
+            'durationMinutes': [], 'isSaved': {},
+            'steps': [{'imageUrl': None, 'description': ['hidden'], 'stepNumber': {}, 'isRequired': []}],
+            'materials': [{'name': {'assetKey': 'hidden'}, 'materialId': [], 'isRequired': {}}]})
+        paths = {r[2] for r in self.inventory() if r[4] == 'invalid_snapshot_scalar_type'}
+        self.assertEqual(paths, {'description','durationMinutes','isSaved',
+            'steps.0.description','steps.0.stepNumber','steps.0.isRequired',
+            'materials.0.name','materials.0.materialId','materials.0.isRequired'})
+
+    def test_malformed_collections_and_caution_elements_are_blockers(self):
+        self.snapshot({'thumbnailUrl': None, 'materials': [42, None, ['hidden']],
+            'cautions': [{'assetKey': 'hidden'}, 42, None]})
+        paths = {r[2] for r in self.inventory() if r[4] == 'unknown_snapshot_nested_shape'}
+        self.assertEqual(paths, {'materials.0','materials.1','materials.2',
+                                'cautions.0','cautions.1','cautions.2'})
+
+    def test_valid_known_nested_fields_and_null_optional_scalars_remain_compatible(self):
+        self.snapshot({'thumbnailUrl': None, 'description': None, 'durationMinutes': None,
+            'isSaved': False, 'cautions': ['TEST ONLY'],
+            'steps': [{'stepId': 1, 'stepNumber': 1, 'title': 'TEST ONLY',
+                       'description': 'TEST ONLY', 'isRequired': True, 'imageUrl': None}],
+            'materials': [{'materialId': 1, 'name': 'TEST ONLY', 'quantity': None,
+                           'isRequired': None, 'acquisitionType': None}]})
+        self.assertEqual(self.inventory(), [])
+
     def test_unexpected_root_or_schema_is_blocked_without_changing_db_constraints(self):
         # V28 rejects these roots at storage time. A read-only CTE supplies a
         # future/foreign source shape without disabling real schema constraints.

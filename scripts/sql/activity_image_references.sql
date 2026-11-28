@@ -59,6 +59,37 @@ WITH RECURSIVE snapshot_nodes(record_id, path, value) AS (
     WHERE cardinality(path)=2 AND path[1]='steps'
       AND (jsonb_typeof(value)<>'object' OR NOT value ? 'imageUrl')
     UNION ALL
+    SELECT 'activity_record_contents', record_id::text, array_to_string(path, '.'), NULL,
+        'unknown_snapshot_nested_shape'
+    FROM snapshot_nodes
+    WHERE (cardinality(path)=1 AND path[1] IN ('materials','steps','cautions')
+            AND jsonb_typeof(value)<>'array')
+       OR (cardinality(path)=2 AND path[1] IN ('materials','steps') AND (
+            jsonb_typeof(value)<>'object'
+            OR EXISTS (SELECT 1 FROM jsonb_object_keys(
+                CASE WHEN jsonb_typeof(value)='object' THEN value ELSE '{}'::jsonb END) AS k(key)
+                WHERE (path[1]='materials' AND key NOT IN
+                    ('materialId','name','quantity','isRequired','acquisitionType'))
+                   OR (path[1]='steps' AND key NOT IN
+                    ('stepId','stepNumber','title','description','isRequired','imageUrl')))))
+       OR (cardinality(path)=2 AND path[1]='cautions' AND jsonb_typeof(value)<>'string')
+    UNION ALL
+    SELECT 'activity_record_contents', record_id::text, array_to_string(path, '.'), NULL,
+        'invalid_snapshot_scalar_type'
+    FROM snapshot_nodes
+    WHERE jsonb_typeof(value)<>'null' AND (
+        (cardinality(path)=1 AND (
+            (path[1] IN ('activityId','durationMinutes','estimatedCost','hobbyId','stageId',
+                'stageNumber','contentVersion') AND jsonb_typeof(value)<>'number')
+            OR (path[1] IN ('title','thumbnailUrl','difficulty','indoorOutdoor','description',
+                'contentUpdatedAt') AND jsonb_typeof(value)<>'string')
+            OR (path[1]='isSaved' AND jsonb_typeof(value)<>'boolean')))
+        OR (cardinality(path)=3 AND path[1] IN ('materials','steps') AND (
+            (path[3] IN ('materialId','stepId','stepNumber') AND jsonb_typeof(value)<>'number')
+            OR (path[3] IN ('name','quantity','acquisitionType','title','description','imageUrl')
+                AND jsonb_typeof(value)<>'string')
+            OR (path[3]='isRequired' AND jsonb_typeof(value)<>'boolean'))))
+    UNION ALL
     SELECT 'activity_records', r.activity_record_id::text, '$', NULL,
         'missing_historical_snapshot'
     FROM activity_records r
