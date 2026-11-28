@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 
-from contracts import (REGISTRY, compose_contract, fingerprint, require, runtime_contract,
+from contracts import (REGISTRY, SERVICES, approved_images, compose_contract, fingerprint, require, runtime_contract,
                        scan_gate, validate_manifest)
 
 
@@ -118,6 +118,12 @@ class DockerHost:
         self.protected()
         config = json.loads(command(self.base + ["config", "--format", "json"]))
         require(compose_contract(config, self.m["service"]) == self.target["composeContract"], "COMPOSE_DRIFT")
+        records = [json.loads(p.read_bytes()) for p in self.work.parent.glob("*/journal.json")]
+        approved = approved_images(self.p, records)
+        require(approved[self.m["service"]] == self.m["previousImage"], "UNAPPROVED_PREVIOUS_IMAGE")
+        for name in config["services"]:
+            if name in SERVICES:
+                require(config["services"][name]["image"] == approved[name], "UNAPPROVED_PEER_IMAGE")
         current = self.inspect()
         if self.m["service"] == "coach":
             for destination in ("/models", "/state/index"):
@@ -192,11 +198,18 @@ class DockerHost:
 
 
 def execute(host, work, manifest):
-    journal = {"id": manifest["id"], "manifestHash": fingerprint(manifest), "stage": "preflight", "paidCalls": 0,
+    journal = {"id": manifest["id"], "manifestHash": fingerprint(manifest), "manifest": manifest,
+               "stage": "preflight", "paidCalls": 0,
                "createdNs": time.time_ns()}
     def save(stage):
         journal["stage"] = stage
         write_json(work / "journal.json", journal)
+    def save_failure(stage):
+        # A full/unavailable journal filesystem must not prevent restoring the traffic guard.
+        try:
+            save(stage)
+        except OSError:
+            pass  # Last durable journal stays unresolved; inspect it before any retry.
     save("preflight")
     draining = False
     try:
@@ -219,18 +232,21 @@ def execute(host, work, manifest):
         journal["failureStage"] = journal["stage"]
         if isinstance(error, ValueError) and re.fullmatch(r"[A-Z_]+(?::[a-z0-9_-]+)?", str(error)):
             journal["code"] = str(error)
-        save("failed")
+        save_failure("failed")
         if draining:
             try:
+                # open() may have succeeded before an exception or journal I/O failure.
+                # Always re-establish the guard before any rollback stop/recreate.
+                host.drain()
                 host.switch(rollback=True)
                 host.verify(rollback=True)
                 host.open()
-                save("rolled_back")
+                save_failure("rolled_back")
             except BaseException as rollback_error:
                 journal["rollbackFailure"] = type(rollback_error).__name__
-                save("recovery_required")  # Leave our traffic guard, images and all data intact.
+                save_failure("recovery_required")  # Leave our traffic guard, images and all data intact.
         else:
-            save("rejected")
+            save_failure("rejected")
         raise
     return journal
 

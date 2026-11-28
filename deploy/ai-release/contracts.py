@@ -74,10 +74,25 @@ def scan_gate(m, report, now=None):
 
 
 def compose_contract(config, service):
-    """Ignore images only: all ports, commands, mounts, resources, secrets stay pinned."""
+    """Managed API digests have a separate approved ledger; DB/other images remain pinned."""
     value = json.loads(json.dumps(config))
-    value["services"][service].pop("image", None)
+    require(service in SERVICES, "MANAGED_API_REQUIRED")
+    for name in SERVICES:
+        if name in value["services"]:
+            value["services"][name].pop("image", None)
     return fingerprint(value)
+
+
+def approved_images(policy, records):
+    images = {name: service["initialImage"] for name, service in policy["services"].items()}
+    for record in sorted(records, key=lambda r: r["createdNs"]):
+        if record["stage"] != "completed":
+            continue
+        m = validate_manifest(record["manifest"])
+        require(record["manifestHash"] == fingerprint(m), "APPROVED_LEDGER_INTEGRITY")
+        require(images[m["service"]] == m["previousImage"], "APPROVED_LEDGER_CHAIN")
+        images[m["service"]] = m["image"]
+    return images
 
 
 def runtime_contract(info):

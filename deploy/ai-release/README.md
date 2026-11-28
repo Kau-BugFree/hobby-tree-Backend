@@ -60,7 +60,10 @@ API health만 호출하며 STT/Haiku/상품 API 유료 검증은 하지 않는�
      모델/색인 전용 디렉터리에 새 파일이 생기는 경우도 아래 `protectedTrees`로 검출한다.
    - `protectedTrees`: 모델·색인 전용 디렉터리의 전체 상대 파일명/내용 hash fingerprint.
    - `services`: 허용할 서비스 각각의 `compose`, `envFile`, `project`, `port`, `dataContract`,
-     `composeContract`(해당 API 이미지만 제외한 resolved Compose), `runtimeContract`(실제 container inspect).
+     `initialImage`(최초 승인한 digest), `composeContract`(관리 대상 API 이미지만 제외한 resolved Compose),
+     `runtimeContract`(실제 container inspect). DB·기타 서비스 이미지는 Compose 해시에 포함한다.
+     이후 API 이미지는 성공 journal의 manifest와 previousImage 체인으로 추적하며, 임의 변경은 허용하지 않는다.
+     같은 프로젝트의 코치→추천 순차 배포도 정책 파일을 매번 수정하지 않고 검증할 수 있다.
    - 운영 기록상 코치/추천은 `production-b2-263`, 준비물은 `items-deploy-20261127T110459Z`에 있다.
      **이 경로는 설치 전에 재확인**한다. env/Secret 값을 GitHub·콘솔 로그에 출력하지 않는다.
 4. 코치 모델/색인 bind를 실제로 읽기 전용으로 보호하는지 확인한다. `/state` 내부 색인이 쓰기 가능하다면,
@@ -102,7 +105,8 @@ API health만 호출하며 STT/Haiku/상품 API 유료 검증은 하지 않는�
 호스트 GPU, 실모델·실색인/Secret, 유료 provider, 운영 DB는 접근하지 않는다.
 
 설치 후 서비스 중단 예상은 **약 4~15분**(180초 drain + 콜드 스타트 최대600초, 실패 복구 추가 최대 약11분).
-실제 GPU warmup/디스크에 따른 측정 전 추정이다. 이미지 다운로드/검사는 기존 서비스를 유지한 상태에서 진행한다.
+실제 GPU warmup/디스크에 따른 측정 전 추정이다. 실패 복구에는 재차 drain하는 3분이 추가될 수 있다.
+이미지 다운로드/검사는 기존 서비스를 유지한 상태에서 진행한다.
 리뷰/병합과 GPU 설치 승인 대기는 이 시간에 포함하지 않는다.
 
 공식 근거: [SSM ENV_VAR](https://docs.aws.amazon.com/systems-manager/latest/userguide/documents-syntax-data-elements-parameters.html),

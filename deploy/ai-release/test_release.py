@@ -7,8 +7,9 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+import runner
 
-from contracts import (REGISTRY, compose_contract, fingerprint, runtime_contract, scan_gate, validate_manifest)
+from contracts import (REGISTRY, approved_images, compose_contract, fingerprint, runtime_contract, scan_gate, validate_manifest)
 from dispatch import manifest_path
 from drain import rules
 from runner import DockerHost, atomic, execute, exclusive, recover, tree_digest
@@ -70,6 +71,19 @@ class ContractsTest(unittest.TestCase):
         self.assertEqual(compose_contract(before, "coach"), compose_contract(after, "coach"))
         after["services"]["catalog-db"]["image"] = "new-db"
         self.assertNotEqual(compose_contract(before, "coach"), compose_contract(after, "coach"))
+
+    def test_approved_peer_image_does_not_break_alternating_releases(self):
+        before = {"services": {"coach": {"image": "old"}, "recommender": {"image": "rec"}}}
+        after = copy.deepcopy(before); after["services"]["coach"]["image"] = "new"
+        self.assertEqual(compose_contract(before, "recommender"), compose_contract(after, "recommender"))
+        m = manifest()
+        policy = {"services": {"coach": {"initialImage": m["previousImage"]}}}
+        record = {"stage": "completed", "manifest": m, "manifestHash": fingerprint(m), "createdNs": 1}
+        self.assertEqual(approved_images(policy, [record])["coach"], m["image"])
+        record["stage"] = "rolled_back"
+        self.assertEqual(approved_images(policy, [record])["coach"], m["previousImage"])
+        record["stage"] = "completed"; record["manifestHash"] = "tampered"
+        with self.assertRaises(ValueError): approved_images(policy, [record])
         after = copy.deepcopy(before); after["services"]["coach"]["volumes"] = ["/other:/state"]
         self.assertNotEqual(compose_contract(before, "coach"), compose_contract(after, "coach"))
 
@@ -110,7 +124,9 @@ class FakeHost:
 
     def step(self, name):
         self.events.append(name)
-        if self.fail == name: raise ValueError("INJECTED_FAILURE")
+        if self.fail == name:
+            self.fail = None  # One injected failure; recovery can exercise its independent path.
+            raise ValueError("INJECTED_FAILURE")
     def preflight(self): self.step("preflight")
     def pull(self): self.step("pull")
     def scan(self): self.step("scan")
@@ -129,7 +145,7 @@ class FakeHost:
             self.step("switch")
     def verify(self, rollback=False): self.step("rollback_verify" if rollback else "verify")
     def open(self):
-        self.step("open"); self.guard = False
+        self.guard = False; self.step("open")
 
 
 class StateMachineTest(unittest.TestCase):
@@ -160,13 +176,34 @@ class StateMachineTest(unittest.TestCase):
                 self.assertNotIn("drain", host.events)
 
     def test_switch_or_health_failure_preserves_new_dialogue_and_rolls_back(self):
-        for stage in ("drain", "switch", "verify"):
+        for stage in ("drain", "switch", "verify", "open"):
             with self.subTest(stage=stage):
                 host, journal = self.run_case(stage)
                 self.assertEqual(journal["stage"], "rolled_back")
                 self.assertEqual(journal["code"], "INJECTED_FAILURE")
                 self.assertEqual(host.image, "old")
                 self.assertFalse(host.guard)
+                self.assertEqual(host.events[host.events.index("rollback") - 1], "drain")
+
+    def test_failure_after_open_reinstalls_guard_even_if_rollback_fails(self):
+        host, journal = self.run_case("open", rollback_fail=True)
+        self.assertTrue(host.guard)
+        self.assertEqual(journal["stage"], "recovery_required")
+
+    def test_journal_failure_after_open_still_guards_and_restores(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); host = FakeHost(root)
+            (root / "original-compose").write_bytes(b"original")
+            original = runner.write_json
+            def write(path, value):
+                if value["stage"] in ("completed", "failed", "rolled_back"):
+                    raise OSError("disk unavailable")
+                original(path, value)
+            with patch("runner.write_json", side_effect=write), self.assertRaises(OSError):
+                execute(host, root, manifest())
+            self.assertEqual(host.image, "old")
+            self.assertEqual(host.events[host.events.index("rollback") - 1], "drain")
+            self.assertEqual(json.loads((root / "journal.json").read_bytes())["stage"], "verified")
 
     def test_failed_rollback_leaves_guard_and_evidence(self):
         host, journal = self.run_case("verify", rollback_fail=True)
