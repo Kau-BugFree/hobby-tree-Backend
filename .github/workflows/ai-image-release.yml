@@ -13,6 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate:
+    # HOBBYTREE_AI_RELEASE_ENABLED is a repository variable, visible BEFORE Environment approval.
     if: github.repository == 'Kau-BugFree/hobby-tree-Backend' && github.ref == 'refs/heads/main' && vars.HOBBYTREE_AI_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -75,9 +75,11 @@ API health만 호출하며 STT/Haiku/상품 API 유료 검증은 하지 않는�
    최소 권한: 고정 SSM document와 **GPU 1대**에 `ssm:SendCommand`, 명령 상태 조회, EC2 상태 조회,
    세 API ECR 저장소 검사 결과 조회. GPU 역할에는 세 저장소 다운로드/검사 조회 및 ECR 인증만 필요하다.
    이미지 Push, EC2 시작/정지, IAM/SG 변경, Secret 값 조회, S3/DB 쓰기 권한을 추가하지 않는다.
-7. GitHub Environment `hobbytree-ai-production`을 **지정 운영자 필수 승인 + main만 배포**로 만들고 다음 변수를 설정한다.
-   `HOBBYTREE_AI_RELEASE_ENABLED`(최초 false), `HOBBYTREE_AI_RELEASE_ROLE_ARN`,
-   `HOBBYTREE_AI_RELEASE_INSTANCE_ID`, `HOBBYTREE_AI_RELEASE_DOCUMENT_VERSION`.
+7. GitHub Environment `hobbytree-ai-production`을 **지정 운영자 필수 승인 + main만 배포**로 만든다.
+   `HOBBYTREE_AI_RELEASE_ENABLED`는 **Repository variable**로 설정한다(최초 false).
+   Environment 승인 이전 validate job에서도 읽어야 하므로 Environment variable로 두거나 동명 변수로 덮어쓰면 안 된다.
+   Environment variables에는 `HOBBYTREE_AI_RELEASE_ROLE_ARN`, `HOBBYTREE_AI_RELEASE_INSTANCE_ID`,
+   `HOBBYTREE_AI_RELEASE_DOCUMENT_VERSION`만 설정한다.
    역할 세션 최대시간 2시간 필요. Environment를 사전 생성하지 않으면 승인 없이 진행될 수 있으므로 실행기도 규칙 존재를 확인한다.
 8. 비공개 GPU 실제 이미지 교체/실패 복구 시험은 별도 승인 후 진행한다. 통과한 뒤에만 host와 GitHub 플래그를 활성화한다.
 
