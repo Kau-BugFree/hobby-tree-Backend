@@ -6,7 +6,8 @@ Issue #333. 구현·로컬 검증 전용이며 **ECR 게시, 설치, 서버 실�
 ## 로컬 준비
 
 깨끗한 커밋에서 다음을 실행한다. 이미지에 실제 소스 SHA를 넣고 old/new/bad 세 이미지를
-외부 네트워크 없이 빌드한다. 원본 Python 이미지는 사전에 로컬에 있어야 한다.
+빌드한다. 원본 Python 이미지는 사전에 로컬에 있어야 한다. 빌드 시에는 Debian HTTPS 저장소에서
+고정된 libzstd 수정 패키지를 받는다. 실행·통합 시험은 계속 network none이며 AWS·provider 호출은 없다.
 
 ```sh
 python3 deploy/ai-release/rehearsal_images.py --output /absolute/new-output-directory
@@ -18,6 +19,13 @@ manifest digest가 아니다.** 게시 후 정확한 manifest digest·24시간 �
 별도로 고정해야 한다. 기존 ECR 검사 게이트를 생략하거나 빈 검토 목록으로 대체하지 않는다.
 세 이미지의 런타임 기본값은 같고 파일 `/variant`만 달라 bad 이미지가 health 503을 반환한다.
 실제 키·모델·세션은 포함하지 않는다. 이미지를 재빌드하면 다시 검사·승인해야 한다.
+
+패키지·18건의 호출 경로 검토는 [REHEARSAL-SECURITY.md](REHEARSAL-SECURITY.md)를 따른다.
+`ecr_scan_read.py --manifest <검토 manifest> --profile <조회 profile> --output <새 증거 폴더>`는
+기존 Basic scan만 읽는다. 자식 AWS CLI의 UTF-8 인코딩을 고정하며 원본 stdout/stderr bytes와
+전체 JSON을 보존한다. 기존 폴더를 재사용하지 않으며 미검토 취약점·다음 페이지·미완료·오래된
+검사는 기존 scan_gate에서 실패한다. scan 시작, 게시, 검토 목록 자동 생성은 하지 않는다.
+새 이미지가 생성되므로 이전 8ed09f9 이미지의 승인·검사 결과를 재사용하지 않는다.
 
 ## 기록 분리와 중단 복구
 

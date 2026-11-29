@@ -1,4 +1,4 @@
-"""Build/export local synthetic images. No login, push, AWS or provider calls."""
+"""Build/export local synthetic images. Debian downloads only; no AWS/provider calls."""
 import argparse
 import hashlib
 import json
@@ -25,7 +25,7 @@ def main():
     config = None
     for variant in ('old', 'new', 'bad'):
         tag = 'ht-ai-rehearsal-' + sha[:12] + ':' + variant
-        subprocess.run(['docker', 'build', '--network', 'none', '--pull=false', '--provenance=false',
+        subprocess.run(['docker', 'build', '--network', 'default', '--pull=false', '--provenance=false',
                         '--sbom=false', '--platform', 'linux/amd64',
                         '--build-arg', 'SOURCE_SHA=' + sha, '--build-arg', 'VARIANT=' + variant,
                         '-t', tag, str(source)], check=True)
@@ -36,13 +36,17 @@ def main():
         config = current
         if info['Architecture'] != 'amd64' or info['Os'] != 'linux':
             raise ValueError('Wrong platform')
+        packages = json.loads(run(['docker', 'run', '--rm', '--network', 'none', '--read-only',
+            '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+            '--entrypoint', 'python', tag, '/check_packages.py']))
         archive = output / (variant + '.tar')
         subprocess.run(['docker', 'save', '--output', str(archive), tag], check=True)
         with archive.open('rb') as stream:
             digest = hashlib.sha256()
             for block in iter(lambda: stream.read(1024 * 1024), b''): digest.update(block)
         rows.append(dict(variant=variant, tag=tag, imageId=info['Id'], size=info['Size'],
-                         archive=archive.name, archiveSha256=digest.hexdigest(), ecrDigest=None))
+                         archive=archive.name, archiveSha256=digest.hexdigest(), ecrDigest=None,
+                         packages=packages))
     (output / 'images.json').write_text(json.dumps(dict(sourceSha=sha, images=rows,
         runtimeDefaultsEqual=True, ecrPublished=False, ecrScanned=False), indent=2) + '\n')
 

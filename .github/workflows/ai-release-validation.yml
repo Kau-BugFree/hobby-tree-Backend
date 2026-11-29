@@ -38,5 +38,5 @@ jobs:
           docker run --rm --network none --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
             --mount "type=bind,source=$PWD/deploy/ai-release,target=/source,readonly" \
             --env PYTHONDONTWRITEBYTECODE=1 --workdir /source \
-            python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54 \
+            python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 \
             python rehearsal_namespace_probe.py
