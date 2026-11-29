@@ -1,0 +1,73 @@
+# B 합성 이미지 교체·복구 시험
+
+Issue #333. 구현·로컬 검증 전용이며 **ECR 게시, 설치, 서버 실행을 승인하지 않는다**.
+운영 실행기는 기존 main 그대로 사용한다. 이 도구는 자동배포 활성화 도구가 아니다.
+
+## 로컬 준비
+
+깨끗한 커밋에서 다음을 실행한다. 이미지에 실제 소스 SHA를 넣고 old/new/bad 세 이미지를
+외부 네트워크 없이 빌드한다. 원본 Python 이미지는 사전에 로컬에 있어야 한다.
+
+```sh
+python3 deploy/ai-release/rehearsal_images.py --output /absolute/new-output-directory
+python3 deploy/ai-release/rehearsal_integration.py --images /absolute/new-output-directory/images.json
+```
+
+`images.json`에는 로컬 image ID와 Docker save 아카이브 SHA-256을 기록한다. **이 값은 ECR
+manifest digest가 아니다.** 게시 후 정확한 manifest digest·24시간 이내 ECR 검사·CVE 검토를
+별도로 고정해야 한다. 기존 ECR 검사 게이트를 생략하거나 빈 검토 목록으로 대체하지 않는다.
+세 이미지의 런타임 기본값은 같고 파일 `/variant`만 달라 bad 이미지가 health 503을 반환한다.
+실제 키·모델·세션은 포함하지 않는다. 이미지를 재빌드하면 다시 검사·승인해야 한다.
+
+## 기록 분리와 중단 복구
+
+기존 계획의 정책/journal 이동 방식 대신 **private Linux mount namespace**를 사용한다.
+호스트 `/etc/hobbytree/ai-release.json`은 disabled 그대로, 운영 journal도 원래 위치 그대로 둔다.
+시험 자식 프로세스에서만 trial policy(읽기 전용)와 trial journal을 고정 경로에 bind mount한다.
+namespace 종료 시 부모 경로는 자동으로 원래 모습이며 원본 복사·덮어쓰기·삭제가 없다.
+trial journal은 `/var/lib/hobbytree-ai-rehearsal/<id>/journal`에 계속 남아 재진입 복구에 사용한다.
+
+운영 `release.lock`을 실제로 잡고 namespace와 runner 자식에게 FD를 전달한다. 감독 프로세스만
+종료돼도 살아 있는 자식의 잠금은 유지된다. 승인된 설치 단계에서 빈 release.lock이 없으면
+미리 생성해야 한다. 도구는 이를 자동 생성하지 않고 누락 시 중단한다.
+flock을 따르지 않는 수동 Compose/systemd 조작까지 잠그지는 못하므로 담당자 유지보수 합의는 필요하다.
+
+호스트 실행 CLI는 명시적 `--approved-host-trial`을 요구하며 고정된 설치 runner만 호출한다.
+--manifest 파일은 trial 디렉터리 아래에 있어야 한다. --recover는 같은 manifest와 기존 trial
+journal을 재사용하며, 원래 실패 기록을 지우지 않는다. 이 플래그는 사용자의 운영 승인 자체를 대체하지 않는다.
+
+검증 도구는 coach 하나, `ht-ai-rehearsal-<id>` 프로젝트, 128MiB, network none, rootfs readonly,
+cap_drop ALL, no-new-privileges, trial 하위 bind 세 개만 허용한다. 실제 모델 경로·키/env·소켓·포트
+공개·host network·추가 서비스는 거절한다. `/models`, `/state/index`는 readonly이고 `/state`는 writable이다.
+시험 컨테이너에 들어갈 데이터는 모두 합성 데이터다. 실제 색인 RO 호환성은 별도 B1 시험이다.
+
+## GPU B 시험 승인 시 남은 절차
+
+1. 게시 승인: 세 이미지 아카이브 해시를 확인하고 기존 코치 ECR 저장소의 전용 시험 태그로만 게시한다.
+   정확한 이미지 digest와 독립 보안 검사를 고정한다. 운영 태그 변경은 금지한다.
+2. B 승인: trial 패키지 설치·별도 상태/계약 생성·필요 시 빈 release.lock 준비, 코치 유지보수 창,
+   색인 RO 호환성 확인 및 동일 이미지 재생성, 합성 시험용 정책 생성, 명시적 실패·복구 실행.
+3. 기존 고정 SSM 문서는 runner 직접 실행용이다. namespace 도구를 호출하는 이번 B는 승인된
+   관리 SSM 경로가 필요하며, 기존 문서/OIDC/워크플로를 시험 목적으로 임의 수정하지 않는다.
+4. network none으로 합성 HTTP 응답의 외부 노출은 차단된다. 그러나 runner의 drain은 **호스트
+   네트워크의 8003 차단 규칙**을 조작한다. mount namespace가 네트워크까지 격리하지 않는다.
+   따라서 팀원 사용 중 실행하지 않으며 운영 코치에 대한 별도 유지보수 차단은 계속 필요하다.
+5. rootfs·모델·색인 readonly, 합성 대화 보존, 성공/rolled_back journal, 실제 운영 자료 불변을 확인한다.
+   시험 후 원래 코치를 복원하고 임시 차단은 검증 후 제거한다. GPU 자체는 켜진 상태를 유지한다.
+6. 자동 rollback 실패 시 journal은 마지막 기록 상태로 남는다. open 이후 차단 재설정까지 실패하면
+   실행기의 차단이 없을 수 있으므로 운영자는 실제 차단 상태를 확인하고, 없으면 별도 유지보수 차단을
+   설정한다. 살아 있는 worker가 잠금을 해제했는지 확인한 뒤 namespace 재진입 --recover를 실행하고
+   원래 코치 정상성까지 확인한다. 단순 namespace 종료가 Docker·방화벽까지 자동 복구한다는 뜻은 아니다.
+
+정상 단일 교체는 약 4~15분 예상. 실제 색인 RO 시험+교체+고의 실패+운영 복원에는 코치·STT
+60~90분 유지보수 창을 확보한다(미실측). 추천·준비물·DB의 교체, GPU 재부팅/정지,
+운영 자동배포 플래그 활성화, 유료 호출은 제외한다.
+
+## 검증의 한계
+
+- unit tests: 입력 경계·상태 머신 검증. /tmp fixture의 소유권 검사는 mock이며 아래 probe가 보완한다.
+- namespace probe: 새 로컬 컨테이너 안의 가짜 운영 파일에 실제 mount/SIGKILL/잠금 검증.
+  실제 호스트 `/etc`, `/var`를 컨테이너에 마운트하지 않는다.
+- Compose integration: 실제 Docker 이미지 교체·unhealthy 복구·readonly·새 합성 대화 보존.
+  ECR와 방화벽은 대체하고 health 대기만 8초로 단축한다. GPU 시험은 기존 600초 대기를 유지한다.
+- 실제 AWS IAM/SSM/ECR/OIDC, GPU 자원, 운영 이미지의 RO 호환성은 로컬 결과로 통과 판정하지 않는다.
