@@ -85,6 +85,7 @@ def validate_trial(root, manifest, recover=False):
                 and set(mount) <= {'type', 'source', 'target', 'read_only', 'bind'}, 'TRIAL_MOUNT_FIELDS')
         require(mount['type'] == 'bind' and mount.get('read_only', False) is expected[mount['target']]
                 and mount['bind'] == {'create_host_path': False}, 'TRIAL_BIND')
+        require('$' not in mount['source'], 'TRIAL_SOURCE_INTERPOLATION')
         within(root, mount['source'])
         inventory(Path(mount['source']))  # No nested links back into production state.
     require(policy['protectedTrees'] and policy['protectedFiles'], 'TRIAL_PROTECTION_REQUIRED')

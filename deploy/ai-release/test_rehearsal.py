@@ -57,6 +57,13 @@ class TrialContracts(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'ABSOLUTE_TRIAL_PATH'):
             scope.within(self.root, str(self.root / 'state' / '..' / 'models'))
 
+    def test_compose_variable_substitution_is_not_a_literal_path(self):
+        for segment in ('$MODEL_PATH', '${MODEL_PATH}', '$$literal'):
+            with self.subTest(segment=segment):
+                (self.root / segment).mkdir(mode=0o700)
+                self.compose['services']['coach']['volumes'][0]['source'] = str(self.root / segment)
+                with self.assertRaisesRegex(ValueError, 'TRIAL_SOURCE_INTERPOLATION'): self.check()
+
     def test_no_keys(self):
         (self.root / 'env').write_text('API_KEY=synthetic')
         with self.assertRaisesRegex(ValueError, 'NO_TRIAL_SECRETS'): self.check()

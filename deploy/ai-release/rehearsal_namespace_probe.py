@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 import rehearsal_scope as scope
 
@@ -41,8 +42,19 @@ Path('/var/lib/hobbytree-ai-release/trial.json').write_text('{"stage":"failed-pr
     assert scope.isolated_command(root, [sys.executable, '-c', code + '\nraise SystemExit(7)']) == 7
     # Kill the namespace supervisor, not just a successful child. Kernel mount teardown
     # restores the parent's view without copying/deleting any original journal.
-    kill = "import os, signal; os.kill(os.getppid(), signal.SIGKILL)"
+    kill = "import os, signal, time; os.kill(os.getppid(), signal.SIGKILL); time.sleep(0.2)"
     assert scope.isolated_command(root, [sys.executable, '-c', kill]) == -9
+    # The orphan worker inherits the lock. Wait for release, not only supervisor death.
+    # Keep the actual scope's acquisition nonblocking so concurrent real work fails closed.
+    deadline = time.monotonic() + 5
+    with (scope.JOURNAL / 'release.lock').open('rb') as lock:
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                assert time.monotonic() < deadline, 'Orphan worker still holds release lock'
+                time.sleep(0.02)
     recover = "from pathlib import Path; p=Path('/var/lib/hobbytree-ai-release'); assert (p/'trial.json').exists(); (p/'recovery.json').write_text('recovered')"
     assert scope.isolated_command(root, [sys.executable, '-c', recover]) == 0
     assert (root / 'journal' / 'trial.json').read_text() == '{"stage":"failed-preserved"}'
