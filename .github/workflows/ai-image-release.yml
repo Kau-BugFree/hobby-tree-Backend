@@ -1,0 +1,61 @@
+name: AI approved image release
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: Checked-in reviewed release ID (one API, immutable digest)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: hobbytree-ai-image-release
+  cancel-in-progress: false
+jobs:
+  validate:
+    # HOBBYTREE_AI_RELEASE_ENABLED is a repository variable, visible BEFORE Environment approval.
+    if: github.repository == 'Kau-BugFree/hobby-tree-Backend' && github.ref == 'refs/heads/main' && vars.HOBBYTREE_AI_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Validate release input and offline failure contracts
+        env:
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          python3 -m unittest discover -s deploy/ai-release -p 'test_*.py' -v
+          PYTHONPATH=deploy/ai-release python3 -c 'import os,json; from dispatch import manifest_path; from contracts import validate_manifest; validate_manifest(json.loads(manifest_path(os.environ["RELEASE_ID"]).read_bytes()))'
+  deploy:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    environment: hobbytree-ai-production
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df
+        with:
+          role-to-assume: ${{ vars.HOBBYTREE_AI_RELEASE_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          role-duration-seconds: 7200
+      - name: Recheck scan and dispatch fixed SSM document after approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AI_RELEASE_ENABLED: ${{ vars.HOBBYTREE_AI_RELEASE_ENABLED }}
+          AI_INSTANCE_ID: ${{ vars.HOBBYTREE_AI_RELEASE_INSTANCE_ID }}
+          AI_SSM_DOCUMENT_VERSION: ${{ vars.HOBBYTREE_AI_RELEASE_DOCUMENT_VERSION }}
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: python3 deploy/ai-release/dispatch.py "$RELEASE_ID"
+      - name: Keep command ID for interrupted-run reconciliation
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ai-release-command-${{ github.run_id }}
+          path: ai-command.json
+          if-no-files-found: ignore
+          retention-days: 30

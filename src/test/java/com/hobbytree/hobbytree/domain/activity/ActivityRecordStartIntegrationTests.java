@@ -5,7 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.hobbytree.hobbytree.domain.activity.repository.ActivityRecordSnapshotRepository;
-import com.hobbytree.hobbytree.support.IntegrationTestSupport;
+import com.hobbytree.hobbytree.support.HistoricalActivityIntegrationSupport;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -22,7 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @EnabledIfEnvironmentVariable(named = "AUTH_INTEGRATION_TEST", matches = "true")
 @TestPropertySource(properties = "spring.jpa.open-in-view=false")
-class ActivityRecordStartIntegrationTests extends IntegrationTestSupport {
+class ActivityRecordStartIntegrationTests extends HistoricalActivityIntegrationSupport {
   @MockitoSpyBean private ActivityRecordSnapshotRepository snapshots;
 
   @Test
@@ -53,7 +53,7 @@ class ActivityRecordStartIntegrationTests extends IntegrationTestSupport {
     jdbc.update(
         "UPDATE activity_steps SET title='new catalog',is_required=false WHERE activity_step_id=?",
         f.requiredStep());
-    jdbc.update("DELETE FROM activity_steps WHERE activity_step_id=?", f.optionalStep());
+    jdbc.update("DELETE FROM activity_steps WHERE activity_step_id=?", f.secondStep());
     jdbc.update(
         "UPDATE activities SET activity_name='new catalog',review_status='DRAFT' WHERE activity_id=?",
         f.activity());
@@ -72,7 +72,7 @@ class ActivityRecordStartIntegrationTests extends IntegrationTestSupport {
     assertThat(after.path("startedAt")).isEqualTo(before.path("startedAt"));
     assertThat(after.path("contentVersion")).isEqualTo(before.path("contentVersion"));
     assertThat(after.path("version").asLong()).isEqualTo(2);
-    assertThat(after.path("progressPercent").asInt()).isEqualTo(100);
+    assertThat(after.path("progressPercent").asInt()).isEqualTo(50);
     assertThat(after.path("completedStepIds").get(0).asLong()).isEqualTo(f.requiredStep());
     assertThat(after.path("reused").asBoolean()).isTrue();
     assertThat(
@@ -84,16 +84,156 @@ class ActivityRecordStartIntegrationTests extends IntegrationTestSupport {
   }
 
   @Test
-  void optionalCompletionDoesNotIncreaseRequiredProgress() throws Exception {
+  void historicalOptionalCompletionDoesNotIncreaseRequiredProgress() throws Exception {
     var f = fixture();
-    long record = result(start(f.token(), f.tree(), f.activity())).path("recordId").asLong();
+    jdbc.update(
+        "UPDATE activity_steps SET is_required=false WHERE activity_step_id=?", f.secondStep());
+    long record = seedHistoricalSnapshot(f.owner(), f.tree(), f.activity());
+    var before =
+        jdbc.queryForMap("SELECT * FROM activity_record_contents WHERE record_id=?", record);
+    jdbc.update(
+        "UPDATE activity_steps SET is_required=true WHERE activity_step_id=?", f.secondStep());
     jdbc.update(
         "UPDATE activity_record_steps SET is_completed=true WHERE record_id=? AND step_id=?",
         record,
-        f.optionalStep());
+        f.secondStep());
     var resumed = result(start(f.token(), f.tree(), f.activity()));
     assertThat(resumed.path("progressPercent").asInt()).isZero();
-    assertThat(resumed.path("completedStepIds").get(0).asLong()).isEqualTo(f.optionalStep());
+    assertThat(resumed.path("completedStepIds").get(0).asLong()).isEqualTo(f.secondStep());
+    assertThat(jdbc.queryForMap("SELECT * FROM activity_record_contents WHERE record_id=?", record))
+        .isEqualTo(before);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT is_required FROM activity_record_steps WHERE record_id=? AND step_id=?",
+                Boolean.class,
+                record,
+                f.secondStep()))
+        .isFalse();
+  }
+
+  @Test
+  void allStepsMustBeCheckedBeforeNewRecordCanComplete() throws Exception {
+    var f = fixture();
+    var started = start(f.token(), f.tree(), f.activity());
+    assertThat(started.statusCode()).isEqualTo(201);
+    long record = result(started).path("recordId").asLong();
+    var progress =
+        recordCall(
+            f,
+            record,
+            "/progress",
+            "PATCH",
+            "{\"completedStepIds\":[" + f.requiredStep() + "],\"expectedVersion\":1}");
+    assertThat(progress.statusCode()).isEqualTo(200);
+    assertThat(result(progress).path("progressPercent").asInt()).isEqualTo(50);
+    var blocked = recordCall(f, record, "/complete", "PATCH", completion(2));
+    assertThat(blocked.statusCode()).isEqualTo(409);
+    assertThat(code(blocked)).isEqualTo("RECORD409_4");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM activity_growth_contributions WHERE user_hobby_id=?",
+                Integer.class,
+                f.tree()))
+        .isZero();
+    progress =
+        recordCall(
+            f,
+            record,
+            "/progress",
+            "PATCH",
+            "{\"completedStepIds\":["
+                + f.requiredStep()
+                + ","
+                + f.secondStep()
+                + "],\"expectedVersion\":2}");
+    assertThat(progress.statusCode()).isEqualTo(200);
+    assertThat(result(progress).path("progressPercent").asInt()).isEqualTo(100);
+    assertThat(result(progress).path("status").asText()).isEqualTo("IN_PROGRESS");
+    completeAndDeleteWithReplay(f, record, 3);
+  }
+
+  @Test
+  void oldOptionalSnapshotCompletesAndReplaysWithoutRewritingHistory() throws Exception {
+    var f = fixture();
+    jdbc.update(
+        "UPDATE activity_steps SET is_required=false WHERE activity_step_id=?", f.secondStep());
+    long record = seedHistoricalSnapshot(f.owner(), f.tree(), f.activity());
+    var content =
+        jdbc.queryForMap("SELECT * FROM activity_record_contents WHERE record_id=?", record);
+    var metadata =
+        jdbc.queryForList(
+            "SELECT step_id,title,description,is_required FROM activity_record_steps WHERE record_id=? ORDER BY step_id",
+            record);
+    jdbc.update(
+        "UPDATE activity_steps SET title='TEST ONLY edited',is_required=true WHERE activity_id=?",
+        f.activity());
+    var resumed = start(f.token(), f.tree(), f.activity());
+    assertThat(resumed.statusCode()).isEqualTo(200);
+    assertThat(result(resumed).path("recordId").asLong()).isEqualTo(record);
+    var progress =
+        recordCall(
+            f,
+            record,
+            "/progress",
+            "PATCH",
+            "{\"completedStepIds\":[" + f.requiredStep() + "],\"expectedVersion\":1}");
+    assertThat(progress.statusCode()).isEqualTo(200);
+    assertThat(result(progress).path("progressPercent").asInt()).isEqualTo(100);
+    completeAndDeleteWithReplay(f, record, 2);
+    assertThat(jdbc.queryForMap("SELECT * FROM activity_record_contents WHERE record_id=?", record))
+        .isEqualTo(content);
+    assertThat(
+            jdbc.queryForList(
+                "SELECT step_id,title,description,is_required FROM activity_record_steps WHERE record_id=? ORDER BY step_id",
+                record))
+        .isEqualTo(metadata);
+  }
+
+  private void completeAndDeleteWithReplay(Fixture f, long record, long version) throws Exception {
+    var completed = recordCall(f, record, "/complete", "PATCH", completion(version));
+    assertThat(completed.statusCode()).isEqualTo(200);
+    assertThat(result(completed).path("growth").path("growthApplied").asBoolean()).isTrue();
+    var replay = recordCall(f, record, "/complete", "PATCH", completion(version));
+    assertThat(replay.statusCode()).isEqualTo(200);
+    assertThat(result(replay)).isEqualTo(result(completed));
+    var receipt =
+        jdbc.queryForMap("SELECT * FROM activity_completion_receipts WHERE record_id=?", record);
+    var deleted = recordCall(f, record, "", "DELETE", "");
+    assertThat(deleted.statusCode()).isEqualTo(200);
+    assertThat(result(deleted).path("growth").path("growthRevoked").asBoolean()).isTrue();
+    var deletionReplay = recordCall(f, record, "", "DELETE", "");
+    assertThat(deletionReplay.statusCode()).isEqualTo(200);
+    assertThat(result(deletionReplay)).isEqualTo(result(deleted));
+    assertThat(
+            jdbc.queryForMap(
+                "SELECT * FROM activity_completion_receipts WHERE record_id=?", record))
+        .isEqualTo(receipt);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM activity_growth_contributions WHERE user_hobby_id=?",
+                Integer.class,
+                f.tree()))
+        .isZero();
+  }
+
+  private String completion(long version) {
+    return "{\"status\":\"COMPLETED\",\"expectedVersion\":"
+        + version
+        + ",\"feedback\":{\"satisfactionScore\":4,\"perceivedDifficulty\":\"APPROPRIATE\"}}";
+  }
+
+  private HttpResponse<String> recordCall(
+      Fixture f, long record, String suffix, String method, String body) throws Exception {
+    return client.send(
+        HttpRequest.newBuilder(
+                URI.create(
+                    "http://127.0.0.1:" + port + "/api/v1/activity-records/" + record + suffix))
+            .header("Authorization", "Bearer " + f.token())
+            .header("Content-Type", "application/json")
+            .timeout(Duration.ofSeconds(12))
+            .method(method, HttpRequest.BodyPublishers.ofString(body))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
   }
 
   @Test
@@ -200,7 +340,7 @@ class ActivityRecordStartIntegrationTests extends IntegrationTestSupport {
   }
 
   @Test
-  void rejectsUncuratedEmptyAndZeroRequiredContentWithoutFabricatingARecord() throws Exception {
+  void rejectsUncuratedEmptyAndAnyOptionalStepWithoutFabricatingARecord() throws Exception {
     var f = fixture();
     for (var update :
         List.of("title=NULL", "title=E'\\t'", "is_required=NULL", "is_required=false")) {
@@ -213,6 +353,9 @@ class ActivityRecordStartIntegrationTests extends IntegrationTestSupport {
           .as(update)
           .isEqualTo("ACTIVITY404_1");
     }
+    assertNoRecords(f.tree());
+    jdbc.update("UPDATE activity_steps SET is_required=false WHERE activity_id=?", f.activity());
+    assertThat(code(start(f.token(), f.tree(), f.activity()))).isEqualTo("ACTIVITY404_1");
     jdbc.update("DELETE FROM activity_steps WHERE activity_id=?", f.activity());
     assertThat(code(start(f.token(), f.tree(), f.activity()))).isEqualTo("ACTIVITY404_1");
     assertNoRecords(f.tree());
@@ -322,7 +465,7 @@ class ActivityRecordStartIntegrationTests extends IntegrationTestSupport {
         record,
         f.requiredStep());
     assertThat(result(start(f.token(), f.tree(), f.activity())).path("progressPercent").asInt())
-        .isEqualTo(100);
+        .isEqualTo(50);
   }
 
   @Test
@@ -507,7 +650,7 @@ class ActivityRecordStartIntegrationTests extends IntegrationTestSupport {
     long stage = stage(hobby, 0);
     long activity = activity(stage);
     long required = step(activity, 1, true);
-    long optional = step(activity, 2, false);
+    long second = step(activity, 2, true);
     long tree =
         jdbc.queryForObject(
             "INSERT INTO user_hobbies(user_id,hobby_id) VALUES(?,?) RETURNING user_hobby_id",
@@ -515,7 +658,7 @@ class ActivityRecordStartIntegrationTests extends IntegrationTestSupport {
             owner,
             hobby);
     return new Fixture(
-        owner, auth.path("accessToken").asText(), hobby, stage, activity, tree, required, optional);
+        owner, auth.path("accessToken").asText(), hobby, stage, activity, tree, required, second);
   }
 
   private long hobby() {
@@ -601,5 +744,5 @@ class ActivityRecordStartIntegrationTests extends IntegrationTestSupport {
       long activity,
       long tree,
       long requiredStep,
-      long optionalStep) {}
+      long secondStep) {}
 }

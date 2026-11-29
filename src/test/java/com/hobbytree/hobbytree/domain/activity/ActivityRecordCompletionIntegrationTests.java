@@ -842,7 +842,6 @@ class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
             "record29-test-" + UUID.randomUUID());
     long first = step(id, 2, true);
     long second = step(id, 8, true);
-    step(id, 5, false);
     return new Activity(id, first, second);
   }
 

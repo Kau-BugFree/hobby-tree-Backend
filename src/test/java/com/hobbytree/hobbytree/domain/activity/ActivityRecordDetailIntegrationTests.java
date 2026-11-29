@@ -8,7 +8,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import com.hobbytree.hobbytree.domain.activity.repository.ActivityRecordSnapshotRepository;
-import com.hobbytree.hobbytree.support.IntegrationTestSupport;
+import com.hobbytree.hobbytree.support.HistoricalActivityIntegrationSupport;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -25,7 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @EnabledIfEnvironmentVariable(named = "AUTH_INTEGRATION_TEST", matches = "true")
 @TestPropertySource(properties = "spring.jpa.open-in-view=false")
-class ActivityRecordDetailIntegrationTests extends IntegrationTestSupport {
+class ActivityRecordDetailIntegrationTests extends HistoricalActivityIntegrationSupport {
   @MockitoSpyBean private ActivityRecordSnapshotRepository snapshots;
 
   @Test
@@ -309,28 +309,15 @@ class ActivityRecordDetailIntegrationTests extends IntegrationTestSupport {
             Long.class,
             owner,
             hobby);
-    var start =
-        client.send(
-            HttpRequest.newBuilder(
-                    URI.create(
-                        "http://127.0.0.1:"
-                            + port
-                            + "/api/v1/user-hobbies/"
-                            + tree
-                            + "/activity-records"))
-                .header("Authorization", "Bearer " + auth.path("accessToken").asText())
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{\"activityId\":" + activity + "}"))
-                .build(),
-            HttpResponse.BodyHandlers.ofString());
-    assertThat(start.statusCode()).isEqualTo(201);
+    // Pre-policy optional-step snapshot; current API-26 must reject this catalog.
+    long historicalRecord = seedHistoricalSnapshot(owner, tree, activity);
     return new Fixture(
         owner,
         auth.path("accessToken").asText(),
         hobby,
         activity,
         tree,
-        result(start).path("recordId").asLong(),
+        historicalRecord,
         first,
         optional);
   }

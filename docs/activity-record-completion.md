@@ -6,7 +6,7 @@ Issue #236. develop 9f0a015의 API-26~28·V29를 기반으로 한다.
 `PATCH /api/v1/activity-records/{recordId}/complete`, JWT, HTTP200/RECORD200_4.
 
 - ACTIVE 회원·본인 기록·ACTIVE 나무를 회원→나무→기록 순서로 잠그고 재검증한다. COMPLETED 성장에서는 이후 hobby SHARE로 현재 activities_per_stage(k)를 고정한다.
-- 첫 종료는 IN_PROGRESS·시작 snapshot·expectedVersion을 검증한다. COMPLETED는 모든 필수 체크가 필요하며 선택 단계·경과 시간은 성장 조건이 아니다. PARTIAL/NOT_DONE은 종료하되 성장에 반영하지 않는다.
+- 첫 종료는 IN_PROGRESS·시작 snapshot·expectedVersion을 검증한다. COMPLETED는 시작 스냅샷의 모든 필수 체크가 필요하다. 신규 시작은 모든 실행 단계가 필수이며 하나라도 미완료면 RECORD409_4다. 정책 이전 스냅샷의 선택 단계·경과 시간은 성장 조건이 아니다. PARTIAL/NOT_DONE은 종료하되 성장에 반영하지 않는다.
 - COMPLETED/PARTIAL은 feedback 필수, 제공한 feedback는 항상 점수1~5·난이도 EASY/APPROPRIATE/HARD를 검증한다. memo는 최대1000 Unicode code point, 이유는 제공 시 공백만 아닌1~200 code point이며 NOT_DONE에서 필수다. 원문 공백은 보존한다. PostgreSQL에 저장할 수 없는 NUL·깨진 surrogate는 RECORD400_3으로 거절한다.
 - JSON 타입·정수 묵시 변환·필수 version 오류는 COMMON400_1, 종료 의미·조건부 피드백/이유 오류는 RECORD400_3이다.
 - 나무별 원장 고유 기여 N과 현재 단계 bucket을 확인하고 정상 기준선 `storedStage=min(5,floor(N/k))`, `currentBucket=N-storedStage*k`에서만 새 성장을 쓴다. 기존 k를 사용하며 3을 하드코딩하지 않는다. 현재 V27/API-39 방식과 같은 누적 공식이며 응답 단계도 저장값과 같다.

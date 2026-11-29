@@ -1,0 +1,44 @@
+name: Activity Image Reference Validation
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'docs/activity-image-retention.md'
+      - 'scripts/sql/activity_image_references.sql'
+      - 'scripts/tests/test_activity_image_references.py'
+      - 'scripts/item-export-requirements.txt'
+      - 'src/main/resources/db/migration/**'
+      - '.github/workflows/image-reference-validation.yml'
+permissions:
+  contents: read
+jobs:
+  image-references:
+    name: Activity image references PostgreSQL 17
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: hobbytree_images_ci
+          POSTGRES_PASSWORD: isolated-images-only
+        ports: ['55450:5432']
+        options: >-
+          --label hobbytree.image-retention-test=1
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned driver
+        run: |
+          python3 -m venv "$RUNNER_TEMP/image-tests"
+          "$RUNNER_TEMP/image-tests/bin/pip" install -r scripts/item-export-requirements.txt
+      - name: Read-only reference inventory on synthetic data
+        env:
+          IMAGE_REFERENCE_TEST_DSN: postgresql://127.0.0.1:55450/hobbytree_images_ci
+          IMAGE_REFERENCE_TEST_CONTAINER: ${{ job.services.postgres.id }}
+          PGUSER: postgres
+          PGPASSWORD: isolated-images-only
+        run: '"$RUNNER_TEMP/image-tests/bin/python" -m unittest discover -s scripts/tests -p test_activity_image_references.py -v'
