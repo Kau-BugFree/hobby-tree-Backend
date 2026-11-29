@@ -25,7 +25,8 @@ def main():
     config = None
     for variant in ('old', 'new', 'bad'):
         tag = 'ht-ai-rehearsal-' + sha[:12] + ':' + variant
-        subprocess.run(['docker', 'build', '--network', 'none', '--pull=false', '--platform', 'linux/amd64',
+        subprocess.run(['docker', 'build', '--network', 'none', '--pull=false', '--provenance=false',
+                        '--sbom=false', '--platform', 'linux/amd64',
                         '--build-arg', 'SOURCE_SHA=' + sha, '--build-arg', 'VARIANT=' + variant,
                         '-t', tag, str(source)], check=True)
         info = json.loads(run(['docker', 'image', 'inspect', tag]))[0]

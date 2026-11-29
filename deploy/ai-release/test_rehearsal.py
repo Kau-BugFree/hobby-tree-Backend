@@ -1,5 +1,4 @@
 """Linux filesystem-only contracts. No AWS, Docker, network or real host paths."""
-import copy
 import json
 import os
 from pathlib import Path
@@ -110,6 +109,15 @@ class TrialContracts(unittest.TestCase):
         before = scope.inventory(self.root)
         (self.root / 'env').write_text('changed')
         self.assertNotEqual(before, scope.inventory(self.root))
+
+    def test_nested_link_back_to_operational_state(self):
+        if os.name == 'nt': self.skipTest('Linux-only link fixture')
+        (self.root / 'state' / 'link').symlink_to(self.root / 'env')
+        with self.assertRaisesRegex(ValueError, 'UNSAFE_EVIDENCE_ENTRY'): self.check()
+
+    def test_hardlink_back_to_operational_state(self):
+        os.link(self.root / 'env', self.root / 'state' / 'link')
+        with self.assertRaisesRegex(ValueError, 'HARDLINK_EVIDENCE_ENTRY'): self.check()
 
     def test_namespace_required(self):
         with self.assertRaisesRegex(ValueError, 'PRIVATE_MOUNT_NAMESPACE_REQUIRED'):

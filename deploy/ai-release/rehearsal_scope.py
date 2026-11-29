@@ -22,6 +22,11 @@ POLICY = Path('/etc/hobbytree/ai-release.json')
 JOURNAL = Path('/var/lib/hobbytree-ai-release')
 INSTALLED = Path('/opt/hobbytree-ai-release/runner.py')
 SCOPES = Path('/var/lib/hobbytree-ai-rehearsal')
+RUNNER_HASHES = {
+    'runner.py': 'e8af2ae47ef83a6834c08bd0447c72048d2f4f24b128fa18aa954c3fbbdc58a6',
+    'contracts.py': 'bad5a847705a1cbe68237afcf6a6ecf525e78a8326e2f2ee089d2722d6956692',
+    'drain.py': '17438ffbdaf3f7f3f5790d5458e76b0d803979e5d022de197fc39ba046430a66',
+}
 
 
 def inventory(root):
@@ -32,6 +37,7 @@ def inventory(root):
         require(stat.S_ISREG(mode) or stat.S_ISDIR(mode), 'UNSAFE_EVIDENCE_ENTRY')
         value = {'mode': stat.S_IMODE(mode)}
         if path.is_file():
+            require(path.stat().st_nlink == 1, 'HARDLINK_EVIDENCE_ENTRY')
             value['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
         result[str(path.relative_to(root))] = value
     return result
@@ -80,6 +86,7 @@ def validate_trial(root, manifest, recover=False):
         require(mount['type'] == 'bind' and mount.get('read_only', False) is expected[mount['target']]
                 and mount['bind'] == {'create_host_path': False}, 'TRIAL_BIND')
         within(root, mount['source'])
+        inventory(Path(mount['source']))  # No nested links back into production state.
     require(policy['protectedTrees'] and policy['protectedFiles'], 'TRIAL_PROTECTION_REQUIRED')
     for value in [*policy['protectedFiles'], *policy['protectedTrees']]:
         within(root, value)
@@ -144,7 +151,9 @@ def main():
     manifest_file = within(root, args.manifest)
     manifest = validate_manifest(json.loads(manifest_file.read_bytes()))
     validate_trial(root, manifest, args.recover)
-    trusted_file(INSTALLED)
+    for name, expected in RUNNER_HASHES.items():
+        installed = trusted_file(INSTALLED.with_name(name))
+        require(hashlib.sha256(installed.read_bytes()).hexdigest() == expected, 'INSTALLED_RUNNER_DRIFT')
     import base64
     os.environ['SSM_Manifest'] = base64.b64encode(manifest_file.read_bytes()).decode()
     return isolated_command(root, [sys.executable, str(INSTALLED)] + (['--recover'] if args.recover else []))
