@@ -4,6 +4,7 @@ import json
 import re
 import sys
 import traceback
+from pathlib import PurePosixPath
 
 
 def no_host_path_creation(volume):
@@ -13,7 +14,7 @@ def no_host_path_creation(volume):
         raise ValueError('HOST_PATH_CREATION_FORBIDDEN')
 
 
-def verify(config):
+def verify(config, *, collection=False, provider_state_dir=None):
     if not __debug__:
         raise ValueError('OPTIMIZED_VALIDATION_FORBIDDEN')
     services = config['services']
@@ -32,7 +33,9 @@ def verify(config):
             assert service['read_only'] and service['user'] == '10001:10001'
             assert 'ALL' in service['cap_drop']
             assert 'no-new-privileges:true' in service['security_opt']
-            assert env['ADPICK_STORAGE_APPROVED'] == env['ADPICK_FILTERING_APPROVED'] == 'false'
+            expected = {'item-api': ('true', 'false'), 'item-worker': ('true', 'true'),
+                        'item-sync': ('false', 'false')} if collection else {}
+            assert (env['ADPICK_STORAGE_APPROVED'], env['ADPICK_FILTERING_APPROVED']) == expected.get(name, ('false', 'false'))
         if name != 'item-api':
             assert not service.get('ports')
     port, = services['item-api']['ports']
@@ -41,7 +44,48 @@ def verify(config):
     assert port['target'] == 8001 and str(port['published']) == '8001'
     assert services['item-worker']['profiles'] == ['collection']
     assert services['item-sync']['profiles'] == ['sync']
-    assert services['item-worker']['restart'] == services['item-sync']['restart'] == 'no'
+    assert services['item-worker']['restart'] == ('unless-stopped' if collection else 'no')
+    assert services['item-sync']['restart'] == 'no'
+    worker = services['item-worker']
+    if collection:
+        assert isinstance(provider_state_dir, str)
+        path = PurePosixPath(provider_state_dir)
+        assert path.is_absolute() and '..' not in path.parts and str(path) == provider_state_dir
+        assert re.fullmatch(r'/[A-Za-z0-9_./-]+', provider_state_dir)
+        assert worker['environment']['STATE_DB_PATH'] == '/var/lib/item-provider-state/provider-state.sqlite3'
+        volume, = worker['volumes']
+        assert volume['source'] == provider_state_dir and volume['target'] == '/var/lib/item-provider-state'
+        assert not volume.get('read_only', False)
+        no_host_path_creation(volume)
+        # State must not alias or enclose DB, export or Secret files/trees.
+        other = [services['catalog-db']['volumes'][0]['source'], services['item-sync']['volumes'][0]['source']]
+        other += [v['file'] for v in config['secrets'].values()]
+        for value in other:
+            p = PurePosixPath(value)
+            assert path != p and path not in p.parents and p not in path.parents
+        assert {s if isinstance(s,str) else s['source'] for s in worker['secrets']} == {'item_service_token','item_db_password','adpick_api_key'}
+        for name in ('item-api','item-worker','item-sync'):
+            service = services[name]
+            assert not service.get('entrypoint') and not service.get('privileged', False)
+            assert not service.get('cap_add') and not service.get('network_mode')
+            assert not service.get('build') and not service.get('devices')
+            assert not service.get('volumes_from')
+            allowed = {'ADPICK_STORAGE_APPROVED','ADPICK_FILTERING_APPROVED',
+                       'CATALOG_RETENTION_SECONDS','ADPICK_ALLOWED_PURCHASE_HOSTS'}
+            if name == 'item-worker': allowed.add('STATE_DB_PATH')
+            assert set(service.get('environment',{})) <= allowed
+            assert service['command'] == {'item-api':['api'], 'item-worker':['worker'],
+                                          'item-sync':['sync','--help']}[name]
+            assert 60 <= int(service['environment']['CATALOG_RETENTION_SECONDS']) <= 604800
+        assert not services['item-api'].get('volumes')
+        for name in ('item-api','item-sync'):
+            assert {s if isinstance(s,str) else s['source'] for s in services[name]['secrets']} == {'item_service_token','item_db_password'}
+        db=services['catalog-db']
+        assert not db.get('entrypoint') and not db.get('privileged',False) and not db.get('build')
+        assert set(db['environment']) == {'POSTGRES_PASSWORD_FILE','POSTGRES_INITDB_ARGS'}
+        assert db['environment']['POSTGRES_PASSWORD_FILE'] == '/run/secrets/catalog_admin_password'
+    else:
+        assert not worker.get('volumes') and 'STATE_DB_PATH' not in worker['environment']
     no_host_path_creation(services['catalog-db']['volumes'][0])
     no_host_path_creation(services['item-sync']['volumes'][0])
     assert services['catalog-db']['healthcheck']['test'] == [
