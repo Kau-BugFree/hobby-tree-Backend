@@ -3,6 +3,8 @@ package com.hobbytree.hobbytree.domain.tree;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.hobbytree.hobbytree.domain.activity.code.ActivityRecordErrorCode;
+import com.hobbytree.hobbytree.domain.activity.entity.Activity;
 import com.hobbytree.hobbytree.domain.activity.repository.ActivityRecordSnapshotRepository;
 import com.hobbytree.hobbytree.domain.auth.code.AuthErrorCode;
 import com.hobbytree.hobbytree.domain.auth.exception.AuthException;
@@ -13,6 +15,7 @@ import com.hobbytree.hobbytree.domain.recommendation.repository.RecommendationIt
 import com.hobbytree.hobbytree.domain.recommendation.repository.RecommendationRepository;
 import com.hobbytree.hobbytree.domain.tree.dto.ChangeUserHobbyStatusRequest;
 import com.hobbytree.hobbytree.domain.tree.dto.UserHobbyListResponse;
+import com.hobbytree.hobbytree.domain.tree.entity.ActivityRecord;
 import com.hobbytree.hobbytree.domain.tree.entity.TreeStatus;
 import com.hobbytree.hobbytree.domain.tree.entity.UserHobby;
 import com.hobbytree.hobbytree.domain.tree.repository.ActivityRecordRepository;
@@ -21,6 +24,7 @@ import com.hobbytree.hobbytree.domain.tree.service.UserHobbyService;
 import com.hobbytree.hobbytree.domain.user.entity.AccountStatus;
 import com.hobbytree.hobbytree.domain.user.entity.User;
 import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
+import com.hobbytree.hobbytree.global.exception.ProjectException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -34,6 +38,8 @@ class UserHobbyServiceTests {
   private final UserRepository users = mock(UserRepository.class);
   private final HobbyStageRepository stages = mock(HobbyStageRepository.class);
   private final ActivityRecordRepository records = mock(ActivityRecordRepository.class);
+  private final ActivityRecordSnapshotRepository activitySnapshots =
+      mock(ActivityRecordSnapshotRepository.class);
   private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
   private final UserHobbyService service =
       new UserHobbyService(
@@ -41,7 +47,7 @@ class UserHobbyServiceTests {
           users,
           stages,
           records,
-          mock(ActivityRecordSnapshotRepository.class),
+          activitySnapshots,
           mock(HobbyRepository.class),
           mock(RecommendationRepository.class),
           mock(RecommendationItemRepository.class),
@@ -102,6 +108,35 @@ class UserHobbyServiceTests {
     verify(tree)
         .changeStatus(
             TreeStatus.PAUSED, clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+  }
+
+  @Test
+  void detailRejectsANewFormatCurrentRecordMissingItsStartSnapshot() {
+    activeUser(60L);
+    var hobby = mock(Hobby.class);
+    when(hobby.getHobbyId()).thenReturn(70L);
+    when(hobby.getActivitiesPerStage()).thenReturn((short) 3);
+    var tree = mock(UserHobby.class);
+    when(tree.getHobby()).thenReturn(hobby);
+    when(tree.getCurrentStageNumber()).thenReturn((short) 0);
+    when(userHobbies.findOwnedByIdWithHobby(6L, 60L)).thenReturn(Optional.of(tree));
+    when(stages.findStageNamesByHobbyIds(List.of(70L))).thenReturn(List.of());
+    when(records.countGrowthByTreeIds(List.of(6L))).thenReturn(List.of());
+    var activity = mock(Activity.class);
+    when(activity.getActivityId()).thenReturn(80L);
+    var current = mock(ActivityRecord.class);
+    when(current.getRecordFormat()).thenReturn((short) 2);
+    when(current.getActivityRecordId()).thenReturn(90L);
+    when(current.getActivity()).thenReturn(activity);
+    when(records.findCurrentActivity(6L, PageRequest.of(0, 1))).thenReturn(List.of(current));
+    when(activitySnapshots.snapshot(90L)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.detail(60L, 6L))
+        .isInstanceOfSatisfying(
+            ProjectException.class,
+            exception ->
+                assertThat(exception.getErrorCode())
+                    .isEqualTo(ActivityRecordErrorCode.LEGACY_SNAPSHOT_REQUIRED));
   }
 
   private void activeUser(long id) {
