@@ -25,6 +25,8 @@ Issue #343. B0에서 확인된 실제 배치를 명시적 collection 계약으�
 API는 `catalog + ingress`, worker만 `catalog + provider-egress`, sync/DB는 `catalog`만 사용한다.
 catalog의 internal=true와 worker의 공개 포트 없음은 유지한다. 기본 false 파일에는 이 egress와
 속도 제한을 추가하지 않는다.
+세 네트워크 모두 같은 project의 고유 기본 이름을 유지하고 external/다른 driver를 허용하지 않는다.
+catalog/ingress의 물리 이름을 egress 이름으로 바꿔 격리를 우회하는 구성도 차단한다.
 
 provider-egress는 같은 Compose project의 기본 bridge이며 internal/external=false(생략 포함)다.
 Compose가 추가하는 빈 ipam 필드는 허용하고, 임의 IPAM·외부 네트워크·driver/driver_opts 변경·

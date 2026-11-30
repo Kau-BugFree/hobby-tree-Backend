@@ -20,6 +20,10 @@ def verify(config, *, collection=False, provider_state_dir=None):
     services = config['services']
     assert set(services) == {'catalog-db', 'item-api', 'item-worker', 'item-sync'}
     assert set(config['networks']) == ({'catalog','ingress','provider-egress'} if collection else {'catalog','ingress'})
+    for name,network in config['networks'].items():
+        expected_name=config.get('name','hobbytree-items')+'_'+name
+        assert network.get('name',expected_name)==expected_name
+        assert network.get('driver','bridge')=='bridge' and not network.get('external',False)
     assert config['networks']['catalog']['internal'] is True
     assert not config['networks']['ingress'].get('internal', False)
     if collection:
@@ -28,8 +32,6 @@ def verify(config, *, collection=False, provider_state_dir=None):
         assert egress.get('ipam',{}) == {}
         assert egress['driver']=='bridge'
         assert not egress.get('internal',False) and not egress.get('external',False)
-        expected_name=config.get('name','hobbytree-items')+'_provider-egress'
-        assert egress.get('name',expected_name)==expected_name
     for name, service in services.items():
         assert re.fullmatch(r'[a-z0-9./_-]+@sha256:[0-9a-f]{64}', service['image'])
         assert service['pull_policy'] == 'never'

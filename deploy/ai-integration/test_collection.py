@@ -110,6 +110,12 @@ class CollectionTests(unittest.TestCase):
             config=copy.deepcopy(self.config);config['services'][name]['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']='6'
             with self.subTest(name=name),self.assertRaises(AssertionError):verify(config,collection=True,provider_state_dir=self.state)
 
+    def test_other_networks_cannot_alias_egress_or_become_external(self):
+        for name in ('catalog','ingress'):
+            for key,value in [('name','hobbytree-items_provider-egress'),('external',True),('driver','host')]:
+                config=copy.deepcopy(self.config);config['networks'][name][key]=value
+                with self.subTest(name=name,key=key),self.assertRaises(AssertionError):verify(config,collection=True,provider_state_dir=self.state)
+
     def test_worker_rate_and_network_remain_in_image_only_contract(self):
         old=c.contracts.compose_contract(self.config,'item-api')
         for kind in ('rate','network'):
