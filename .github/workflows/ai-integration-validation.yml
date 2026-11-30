@@ -4,6 +4,8 @@ on:
     branches: [develop]
     paths:
       - deploy/ai-integration/**
+      - deploy/ai-release/runner.py
+      - deploy/ai-release/contracts.py
       - scripts/export-item-materials.py
       - scripts/validate-ec2-config.py
       - docs/examples/item-material-export-v1.json
@@ -50,6 +52,8 @@ jobs:
         run: docker compose --profile sync --profile collection -f deploy/ai-integration/compose.items.yml config --format json | python3 deploy/ai-integration/verify_compose.py
       - name: Actual API and PostgreSQL on an internal network
         run: python3 deploy/ai-integration/check_containers.py --api-image hobbytree/item-api:ci --db-image hobbytree/item-db:ci --tests-image hobbytree/item-tests:ci
+      - name: Collection overlay and single Compose staging (no start or provider)
+        run: python3 deploy/ai-integration/collection_staging_probe.py
       - name: Review production image vulnerabilities (no publication)
         run: |
           mkdir -p "$RUNNER_TEMP/item-scans"

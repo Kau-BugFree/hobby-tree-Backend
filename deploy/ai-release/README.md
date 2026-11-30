@@ -101,6 +101,16 @@ API health만 호출하며 STT/Haiku/상품 API 유료 검증은 하지 않는�
 
 ## 검증 및 시간
 
+ECR의 검사 완료 시각·취약점 데이터 갱신 시각은 timezone 포함 ISO 문자열과 AWS CLI wire 형식의
+유한한 Unix epoch 초 숫자를 지원한다. bool·NaN·범위 초과·timezone 없는 문자열·미래·24시간 초과는
+거절하며, 입력 원문은 변환 없이 보존한다. 만료는 두 검사 시각의 24시간 한계와 검토 만료 중 최솟값이다.
+검토 manifest의 `reviewExpiresAt`과 호스트의 `observedAt`은 기존 ISO 문자열 계약을 유지한다.
+계약 코드 변경은 운영 설치를 대신하지 않으며, 새 패키지 hash를 고정해 별도 설치 절차를 거쳐야 한다.
+
+합성 시험의 메모리 제한은 정확히 128MiB다. 입력 `128m`, 정수 `134217728`, Compose가 저장한
+바이트 문자열 `"134217728"`만 허용한다. 첫 교체 후의 렌더링 결과로 다음 교체와 명시적 복구를
+재검증하며, 다른 제한 값·실수·bool을 변환해 허용하지 않는다.
+
 `python3 -m unittest discover -s deploy/ai-release -p 'test_*.py' -v`는 무통신 실패 주입 시험이다.
 실행기는 Amazon Linux 2023의 Python 3.9 표준 라이브러리만 사용하며 CI도 3.9로 검증한다.
 `integration.py`는 **로컬 Docker 전용** 가짜 API와 신규 전용 볼륨을 사용해 실제 재생성/실패 복구/대화 보존을 확인한다.

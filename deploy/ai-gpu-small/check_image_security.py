@@ -90,20 +90,30 @@ def main():
     require(not any(Path("/usr").glob("**/Archive/Tar.pm")), "Perl Archive::Tar present")
     require(not Path("/var/run/docker.sock").exists(), "Docker socket mounted")
 
-    # Actual pinned upstream schema, isolated scratch DB; never open model/state DBs.
-    from app.retrieval import initialize_database, connect
+    # Isolated fixture of the released FTS5 mode; the GPU reader must not create it.
+    from app.retrieval import connect
     with tempfile.TemporaryDirectory(prefix="gpu-security-") as tmp:
-        path = Path(tmp) / "fixture.sqlite"
-        initialize_database(path)
+        path = Path(tmp) / "retrieval.sqlite"
+        writer = sqlite3.connect(path)
+        try:
+            writer.execute("CREATE VIRTUAL TABLE search_fts USING fts5(title,body,tokenize='unicode61')")
+            writer.execute("INSERT INTO search_fts(rowid,title,body) VALUES (1,?,?)", ("요리", "달걀 요리"))
+            writer.commit()
+        finally:
+            writer.close()
         with connect(path) as db:
             schema = db.execute("SELECT sql FROM sqlite_master WHERE name='search_fts'").fetchone()[0]
             require("detail=none" not in schema.lower().replace(" ", ""), "FTS detail changed")
             require(db.execute("SELECT v FROM search_fts_config WHERE k='secure-delete'").fetchone() is None,
                     "FTS secure-delete enabled")
-            db.execute("INSERT INTO search_fts(rowid,title,body) VALUES (1,?,?)", ("요리", "달걀 요리"))
             require(db.execute("SELECT rowid FROM search_fts WHERE search_fts MATCH ?", ('"요리"*',)).fetchall(),
                     "FTS prefix regression")
-            db.execute("DELETE FROM search_fts WHERE rowid=?", (1,))
+            try:
+                db.execute("DELETE FROM search_fts WHERE rowid=?", (1,))
+            except sqlite3.OperationalError as error:
+                require(error.sqlite_errorcode == sqlite3.SQLITE_READONLY, "Unexpected SQLite write rejection")
+            else:
+                raise RuntimeError("GPU index reader accepted a write")
             require(db.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "SQLite integrity")
     print(json.dumps({**zstd_result, "zlib_package": version, "zlib_runtime": zlib.ZLIB_RUNTIME_VERSION,
         "sqlite_runtime": sqlite3.sqlite_version, "runtime_guards": "passed",

@@ -139,3 +139,9 @@ GPU 후보 이미지는 검증한 AI 소스 사본에서 레시피 모델 파일
 
 STT 두 모듈만 별도 고정 소스로 추가하며 기본 비활성이다. 기존 RAG·Haiku·세션 계약은 유지한다.
 설정과 승인 단계는 [GPU STT 적용 준비](../../docs/coach-stt-gpu-rollout.md)를 따른다.
+
+## 읽기 전용 색인
+
+GPU 코드 이미지는 배포된 색인만 읽으며, 시작 시 WAL 설정·DDL·색인 재생성을 수행하지 않는다.
+체크포인트되지 않은 sidecar·schema/버전 불일치는 쓰기 없이 거절한다. 세션 DB는 기존 쓰기 경로를
+유지한다. 적용 조건과 격리 검증은 [READONLY-INDEX.md](READONLY-INDEX.md)를 참고한다.
