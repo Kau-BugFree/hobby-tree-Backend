@@ -66,6 +66,14 @@ class MetadataTests(unittest.TestCase):
             old = base(); new = candidate(old); new['Id'] = image_id
             with self.assertRaisesRegex(ValueError, 'NEW_LOCAL_ID_REQUIRED'): c3.verify_candidate(old, new, REVISION)
 
+    def test_build_usage_metadata_may_change_but_base_bytes_may_not(self):
+        old = base(); observed = copy.deepcopy(old)
+        observed['Metadata'] = {'LastTagTime': 'updated by Docker build'}
+        c3.verify_base_unchanged(old, observed)
+        for field in ('Id', 'RootFS', 'Config'):
+            changed = copy.deepcopy(observed); changed[field] = 'unexpected'
+            with self.assertRaisesRegex(ValueError, 'LOCAL_BASE_CHANGED'): c3.verify_base_unchanged(old, changed)
+
     def test_recipe_allows_only_from_and_three_reviewed_labels(self):
         recipe = c3.dockerfile('hobbytree/coach-gpu:readonly347-local', REVISION).splitlines()
         self.assertEqual(len(recipe), 4); self.assertTrue(recipe[0].startswith('FROM '))

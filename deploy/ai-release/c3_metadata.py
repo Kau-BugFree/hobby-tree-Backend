@@ -74,6 +74,14 @@ def verify_candidate(base, candidate, revision):
                         'separate deployment and operator environment approval']}
 
 
+def verify_base_unchanged(before, after):
+    # Docker updates access/usage metadata during a build. Bind the immutable
+    # identity and every filesystem/runtime field, not LastTagTime/LastUsed.
+    for key in ('Id', 'Os', 'Architecture', 'RootFS', 'Config'):
+        require(before.get(key) == after.get(key), 'LOCAL_BASE_CHANGED')
+    verify_base(after)
+
+
 def run(args, cwd=None):
     return subprocess.check_output(args, cwd=cwd).decode().strip()
 
@@ -101,7 +109,7 @@ def main():
     subprocess.run(['docker', 'build', '--network', 'none', '--pull=false',
                     '--provenance=false', '--sbom=false', '--platform', 'linux/amd64',
                     '-t', tag, str(output)], check=True)
-    require(json.loads(run(['docker', 'image', 'inspect', args.base_image]))[0] == base, 'LOCAL_BASE_CHANGED')
+    verify_base_unchanged(base, json.loads(run(['docker', 'image', 'inspect', args.base_image]))[0])
     info = json.loads(run(['docker', 'image', 'inspect', tag]))[0]
     proof = verify_candidate(base, info, revision)
     proof.update(candidateLocalTag=tag, sourceFileSha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
