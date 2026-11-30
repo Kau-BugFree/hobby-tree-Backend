@@ -31,6 +31,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -114,18 +116,25 @@ public class CoachService {
     List<CoachConversation> page = hasNext ? rows.subList(0, pageSize) : rows;
     String nextCursor = hasNext ? encodeConversationCursor(page.get(page.size() - 1)) : null;
 
+    Map<Long, String> previews = previewsByConversationId(page);
     return new CoachConversationListResponse(
-        page.stream().map(this::toConversationItem).toList(), nextCursor, hasNext);
+        page.stream().map(c -> toConversationItem(c, previews.get(c.getConversationId()))).toList(),
+        nextCursor,
+        hasNext);
   }
 
-  private CoachConversationItemResponse toConversationItem(CoachConversation c) {
+  /** One round trip for the whole page instead of a per-conversation preview query. */
+  private Map<Long, String> previewsByConversationId(List<CoachConversation> page) {
+    if (page.isEmpty()) return Map.of();
+    List<Long> conversationIds = page.stream().map(CoachConversation::getConversationId).toList();
+    return messages.findLatestByConversationIds(conversationIds).stream()
+        .collect(
+            Collectors.toMap(
+                m -> m.getConversation().getConversationId(), m -> truncate(m.getContent())));
+  }
+
+  private CoachConversationItemResponse toConversationItem(CoachConversation c, String preview) {
     UserHobby userHobby = c.getUserHobby();
-    String preview =
-        messages
-            .findTopByConversation_ConversationIdOrderByMessageIdDesc(c.getConversationId())
-            .map(CoachMessage::getContent)
-            .map(this::truncate)
-            .orElse(null);
     return new CoachConversationItemResponse(
         c.getConversationId(),
         userHobby == null ? null : userHobby.getUserHobbyId(),
@@ -225,9 +234,21 @@ public class CoachService {
   private String normalizeMessage(String message) {
     if (message == null) throw new ProjectException(CoachErrorCode.INVALID_MESSAGE);
     String trimmed = message.strip();
-    if (trimmed.length() < MIN_MESSAGE_LENGTH || trimmed.length() > MAX_MESSAGE_LENGTH)
-      throw new ProjectException(CoachErrorCode.INVALID_MESSAGE);
+    if (!hasValidLength(trimmed)) throw new ProjectException(CoachErrorCode.INVALID_MESSAGE);
     return trimmed;
+  }
+
+  // Counts Unicode code points rather than UTF-16 units, so a surrogate-pair emoji counts as one
+  // character instead of two.
+  private boolean hasValidLength(String value) {
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 >= value.length() || !Character.isLowSurrogate(value.charAt(++i))) return false;
+      } else if (Character.isLowSurrogate(c)) return false;
+    }
+    int codePoints = value.codePointCount(0, value.length());
+    return codePoints >= MIN_MESSAGE_LENGTH && codePoints <= MAX_MESSAGE_LENGTH;
   }
 
   private int parseSize(Integer size) {
