@@ -29,6 +29,37 @@ manifest digest가 아니다.** 게시 후 정확한 manifest digest·24시간 �
 
 ## 기록 분리와 중단 복구
 
+### 캡처된 사전점검의 로컬 대조
+
+`rehearsal_readiness.py`는 AWS/Docker 명령을 호출하지 않는다. 설치·환경 변경·운영 승인 없이
+아래 입력 파일만 읽어 설정 차이와 유지보수 창 안의 scan 만료를 확인한다.
+
+```sh
+python3 deploy/ai-release/rehearsal_readiness.py \
+  --host-report /evidence/host-observation.json \
+  --review-root /evidence/reviews --scan-root /evidence/scans \
+  --output /evidence/new-readiness --window-minutes 90
+```
+
+호스트 입력은 `{"observedAt":"<SSM ExecutionEndDateTime>","observation":<읽기 전용 점검 JSON>}`이다.
+관측은 10분 이내여야 한다. containers에는 coach/recommender/item-api/catalog-db 네 개와
+running/health/sameAsBaseline이 필요하고, API 세 개는 runtimeContractMatches/composeContractMatches도
+필요하다. 준비물 설정이 바뀌었으면 자동으로 새 기준을 받아들이지 않고 BLOCKED다.
+기존 호스트 보고에 계약 비교가 없다면 누락된 입력으로 차단하며 true를 추정해서 채우지 않는다.
+
+review-root에는 `{old,new,bad}-scan-review.json`, scan-root에는 각
+`{old,new,bad}-scan-readonly/scan.json`이 있어야 한다. #336의 검증된 세 digest/source와
+검토 목록만 허용하고 기존 scan_gate를 다시 실행한다. scan/취약점 데이터 갱신/검토 만료의
+최솟값이 전체 유지보수 창보다 뒤여야 한다. 만료를 넘기는 시각 비교를 피하려고 창을 줄이지 않는다.
+
+새 출력 폴더에 입력 SHA-256·BLOCKED 사유·준비가 필요한 파일만 기록한다. 기존 결과는
+덮어쓰지 않고 원문 환경변수/키/예외 메시지는 출력하지 않는다. 잠금/시험 디렉터리 누락은
+향후 승인된 설치의 준비 항목이며 도구가 생성하지 않는다.
+종료 0/CAPTURED_INPUTS_VALID도 실행 승인/실시간 상태/실제 세션·모델·색인 검증을 뜻하지 않는다.
+hostExecutionApproved 및 productionActivationApproved는 항상 false이며 상태 차단은 종료 2다.
+입력 형식 오류는 INVALID_INPUT 결과를 남기고 비정상 종료한다.
+호스트 상태·잠금/타이머 충돌·추가 디스크/메모리 필요량은 실행 직전 다시 확인해야 한다.
+
 기존 계획의 정책/journal 이동 방식 대신 **private Linux mount namespace**를 사용한다.
 호스트 `/etc/hobbytree/ai-release.json`은 disabled 그대로, 운영 journal도 원래 위치 그대로 둔다.
 시험 자식 프로세스에서만 trial policy(읽기 전용)와 trial journal을 고정 경로에 bind mount한다.
