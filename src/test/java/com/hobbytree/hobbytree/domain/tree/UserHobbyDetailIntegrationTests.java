@@ -281,6 +281,21 @@ class UserHobbyDetailIntegrationTests extends IntegrationTestSupport {
   }
 
   @Test
+  void missingStartSnapshotForANewFormatRecordIsALegacySnapshotConflict() throws Exception {
+    var owner = signIn();
+    long hobbyId = hobby(owner.id(), 3);
+    long stageId = stage(hobbyId, 0, "씨앗");
+    long treeId = tree(owner.id(), hobbyId, 0, "ACTIVE");
+    var current = record(treeId, stageId, "IN_PROGRESS", null, 1, "{}", UPDATED);
+    jdbc.update(
+        "UPDATE activity_records SET record_format=2,record_version=1,elapsed_seconds=0"
+            + " WHERE activity_record_id=?",
+        current.id());
+
+    assertError(query(owner.token(), Long.toString(treeId)), 409, "RECORD409_5");
+  }
+
+  @Test
   void returnsTheSameNotFoundErrorForAnotherOwnersTreeAndAMissingTree() throws Exception {
     var owner = signIn();
     long foreign = tree(otherUser(), hobby(owner.id(), 3), 0, "ACTIVE");

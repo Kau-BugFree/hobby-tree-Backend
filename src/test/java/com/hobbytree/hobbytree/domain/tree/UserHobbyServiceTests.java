@@ -11,6 +11,7 @@ import com.hobbytree.hobbytree.domain.hobby.repository.HobbyRepository;
 import com.hobbytree.hobbytree.domain.hobby.repository.HobbyStageRepository;
 import com.hobbytree.hobbytree.domain.recommendation.repository.RecommendationItemRepository;
 import com.hobbytree.hobbytree.domain.recommendation.repository.RecommendationRepository;
+import com.hobbytree.hobbytree.domain.tree.dto.ChangeUserHobbyStatusRequest;
 import com.hobbytree.hobbytree.domain.tree.dto.UserHobbyListResponse;
 import com.hobbytree.hobbytree.domain.tree.entity.TreeStatus;
 import com.hobbytree.hobbytree.domain.tree.entity.UserHobby;
@@ -20,7 +21,9 @@ import com.hobbytree.hobbytree.domain.tree.service.UserHobbyService;
 import com.hobbytree.hobbytree.domain.user.entity.AccountStatus;
 import com.hobbytree.hobbytree.domain.user.entity.User;
 import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -31,6 +34,7 @@ class UserHobbyServiceTests {
   private final UserRepository users = mock(UserRepository.class);
   private final HobbyStageRepository stages = mock(HobbyStageRepository.class);
   private final ActivityRecordRepository records = mock(ActivityRecordRepository.class);
+  private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
   private final UserHobbyService service =
       new UserHobbyService(
           userHobbies,
@@ -40,7 +44,8 @@ class UserHobbyServiceTests {
           mock(ActivityRecordSnapshotRepository.class),
           mock(HobbyRepository.class),
           mock(RecommendationRepository.class),
-          mock(RecommendationItemRepository.class));
+          mock(RecommendationItemRepository.class),
+          clock);
 
   @Test
   void returnsEmptyListForPrincipalWithoutTrees() {
@@ -85,10 +90,30 @@ class UserHobbyServiceTests {
     verifyNoInteractions(users, userHobbies, stages, records);
   }
 
+  @Test
+  void changeStatusStampsTheInjectedClockInsteadOfTheSystemClock() {
+    activeUserForLogin(50L);
+    var tree = mock(UserHobby.class);
+    when(tree.getTreeStatus()).thenReturn(TreeStatus.ACTIVE);
+    when(userHobbies.findOwnedForStatusChange(5L, 50L)).thenReturn(Optional.of(tree));
+
+    service.changeStatus(50L, 5L, new ChangeUserHobbyStatusRequest("PAUSED"));
+
+    verify(tree)
+        .changeStatus(
+            TreeStatus.PAUSED, clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+  }
+
   private void activeUser(long id) {
     var user = mock(User.class);
     when(user.getAccountStatus()).thenReturn(AccountStatus.ACTIVE);
     when(users.findById(id)).thenReturn(Optional.of(user));
+  }
+
+  private void activeUserForLogin(long id) {
+    var user = mock(User.class);
+    when(user.getAccountStatus()).thenReturn(AccountStatus.ACTIVE);
+    when(users.findForLogin(id)).thenReturn(Optional.of(user));
   }
 
   private UserHobby tree(long id, long hobbyId) {
