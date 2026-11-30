@@ -82,6 +82,14 @@ runtimeContract/dataContract는 null로 남는다. 실제 재생성 후 적합�
 승인된 설치 절차에서만 확정해야 한다. 임의 hash로 채워 활성화하지 않는다. enabled=false 유지.
 이 도구는 기존 코치·추천 정책을 합치거나 덮어쓰지 않는다. host policy 병합과 관련 hash 갱신도 운영 변경 범위다.
 
+collection 정책 후보는 `configProfiles:["*"]`로 모든 service 정의를 렌더링하도록 명시한다.
+새 runner의 `render_config()`는 이 opt-in이 있는 item-api 정책에서만 전체 profile로 config를 읽고
+교체 override를 렌더링한다. 기본/기존 정책은 기존 profile 선택을 유지한다. stop/up은 여전히 명시된
+API 하나만 대상으로 하며 worker/sync를 자동 기동하지 않는다. 전체 정의가 snapshot/candidate에
+보존되므로 API 교체 뒤 sync/worker 정의가 사라지지 않는다.
+운영 설치에는 이 버전의 runner 업데이트와 정책 입력 검증도 필요하다. 기존 B 합성 시험의
+고정 구형 runner를 자동 덮어쓰지 않는다. 이 PR을 병합하는 것만으로 GPU runner는 바뀌지 않는다.
+
 ## 적용·복구 준비
 
 1. 실제 수집 유지/보관 범위와 provider 허용 미확인 상태를 사용자에게 보고하고 변경 범위를 확정한다.

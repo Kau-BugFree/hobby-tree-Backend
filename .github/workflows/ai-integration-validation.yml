@@ -4,6 +4,8 @@ on:
     branches: [develop]
     paths:
       - deploy/ai-integration/**
+      - deploy/ai-release/runner.py
+      - deploy/ai-release/contracts.py
       - scripts/export-item-materials.py
       - scripts/validate-ec2-config.py
       - docs/examples/item-material-export-v1.json

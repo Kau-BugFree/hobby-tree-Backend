@@ -41,7 +41,10 @@ def settings(contents, provider_state):
     if values.get('ITEM_PROVIDER_STATE_DIR',provider_state)!=provider_state:
         raise ValueError('PROVIDER_STATE_CHANGED')
     values['ITEM_PROVIDER_STATE_DIR']=provider_state
-    for key in PATH_KEYS:safe_path(values[key])
+    for key in PATH_KEYS:
+        safe_path(values[key])
+        p=Path(values[key])
+        if p.resolve()!=p.absolute():raise ValueError('SYMLINK_DATA_OR_SECRET_PATH')
     return values
 
 
@@ -107,6 +110,7 @@ def stage(config, env_contents, provider_state, target, output):
     candidate=dict(enabled=False,installationApproved=False,providerPermissionVerified=False,
         scope='ITEM_API_POLICY_INPUTS_ONLY_NOT_A_DROP_IN_POLICY',
         service=dict(compose=target+'/compose.json',envFile=target+'/runtime.env',project='hobbytree-items',
+            configProfiles=['*'],
             port=8001,initialImage=values['ITEM_API_IMAGE'],composeContract=contracts.compose_contract(config,'item-api'),
             runtimeContract=None,dataContract=None),protectedFiles=protected,
         mutableDataPaths=[values['ITEM_DB_DIR'],provider_state],

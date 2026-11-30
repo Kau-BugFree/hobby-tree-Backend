@@ -86,6 +86,18 @@ class CollectionTests(unittest.TestCase):
         alias=self.root/'link';alias.symlink_to(self.state,target_is_directory=True)
         with self.assertRaises(ValueError):c.stage(self.config,self.text,str(alias),'/opt/item-reviewed',self.root/'new')
 
+    def test_other_paths_cannot_alias_provider_state(self):
+        for key in ('ITEM_DB_DIR','ITEM_EXPORT_DIR','ITEM_SECRET_DIR'):
+            alias=self.root/(key.lower()+'-link');alias.symlink_to(self.state,target_is_directory=True)
+            values=dict(self.env);values[key]=str(alias)
+            text=''.join(k+'='+v+'\n' for k,v in values.items())
+            with self.subTest(key=key),self.assertRaisesRegex(ValueError,'SYMLINK_DATA_OR_SECRET_PATH'):
+                c.settings(text,self.state)
+        parent=self.root/'alias-parent';parent.symlink_to(self.root,target_is_directory=True)
+        values=dict(self.env);values['ITEM_DB_DIR']=str(parent/'future-catalog')
+        with self.assertRaisesRegex(ValueError,'SYMLINK_DATA_OR_SECRET_PATH'):
+            c.settings(''.join(k+'='+v+'\n' for k,v in values.items()),self.state)
+
     def test_role_state_secret_and_privilege_changes_rejected(self):
         for kind in ('mount','privilege','secret','command','creation','overlap','db-command'):
             config=copy.deepcopy(self.config);worker=config['services']['item-worker']

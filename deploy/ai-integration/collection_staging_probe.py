@@ -4,9 +4,13 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 
 from prepare_collection import stage,contracts
 from verify_compose import verify
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'ai-release'))
+from runner import DockerHost
 
 
 def main():
@@ -31,11 +35,21 @@ def main():
         env['ITEM_PROVIDER_STATE_DIR']=str(state)
         config=json.loads(subprocess.check_output(command,env=env))
         candidate=stage(config,text,str(state),'/opt/item-reviewed',root/'staged')
-        again=json.loads(subprocess.check_output(['docker','compose','--env-file',str(root/'staged/runtime.env'),
-            '--profile','collection','--profile','sync','-f',str(root/'staged/compose.json'),
-            'config','--format','json'],cwd=root,env=env))
+        # Exercise the real render method; host trust/ownership installation is outside this local probe.
+        host=object.__new__(DockerHost)
+        host.m={'service':'item-api'}
+        host.target=candidate['service']
+        host.base=['docker','compose','--env-file',str(root/'staged/runtime.env'),'-p','hobbytree-items',
+                   '-f',str(root/'staged/compose.json')]
+        again=host.render_config()
         verify(again,collection=True,provider_state_dir=str(state))
         assert contracts.compose_contract(again,'item-api')==candidate['service']['composeContract']
+        changed=root/'override.json'
+        changed.write_text(json.dumps({'services':{'item-api':{'image':'example.test/new@sha256:'+'c'*64}}}))
+        replaced=host.render_config([changed])
+        assert set(replaced['services'])==set(config['services'])
+        assert replaced['services']['item-worker']['image']==config['services']['item-worker']['image']
+        assert contracts.compose_contract(replaced,'item-api')==candidate['service']['composeContract']
         assert marker.read_bytes()==b'preserve-synthetic-data'
         print('COLLECTION_RENDER_STAGE_RERENDER_PRESERVED_NO_START')
 
