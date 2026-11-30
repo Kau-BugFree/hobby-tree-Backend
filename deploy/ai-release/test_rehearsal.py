@@ -107,6 +107,26 @@ class TrialContracts(unittest.TestCase):
         del service['volumes'][2]['read_only']
         self.check()
 
+    def test_rendered_memory_bytes_support_next_release_and_recovery(self):
+        service = self.compose['services']['coach']
+        service['mem_limit'] = '134217728'
+        self.check()
+        # The first successful replacement becomes the next release's previous image.
+        service['image'] = self.manifest['image']
+        self.manifest['previousImage'] = service['image']
+        self.manifest['image'] = self.image + 'e'*64
+        self.check()
+        service['image'] = self.manifest['image']
+        self.check(recover=True)
+
+    def test_reject_other_memory_limits_and_non_integral_types(self):
+        for value in (True, False, 134217728.0, None, 0, 134217727, 134217729,
+                      '134217727', '134217729', '256m', '128M', '0.125g',
+                      '134217728.0', ' 134217728', '134217728 ', '0134217728'):
+            with self.subTest(value=value):
+                self.compose['services']['coach']['mem_limit'] = value
+                with self.assertRaisesRegex(ValueError, 'TRIAL_LIMITS'): self.check()
+
     def test_evidence_links_rejected(self):
         if os.name == 'nt': self.skipTest('Linux-only link fixture')
         (self.root / 'link').symlink_to(self.root / 'env')
