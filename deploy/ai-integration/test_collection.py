@@ -28,6 +28,7 @@ def fixture(root):
     sync=copy.deepcopy(common);sync.update(command=['sync','--help'],profiles=['sync'],restart='no',volumes=[dict(type='bind',source=env['ITEM_EXPORT_DIR'],target='/exports',read_only=True,bind={})])
     db=dict(image=env['ITEM_DB_IMAGE'],pull_policy='never',networks={'catalog':None},mem_limit='536870912',memswap_limit='536870912',
         environment={'POSTGRES_PASSWORD_FILE':'/run/secrets/catalog_admin_password','POSTGRES_INITDB_ARGS':'--auth-host=scram-sha-256'},
+        command=['postgres','-c','shared_preload_libraries=pg_cron','-c','cron.database_name=hobbytree_items','-c','cron.use_background_workers=on','-c','max_connections=30','-c','shared_buffers=64MB'],
         volumes=[dict(type='bind',source=env['ITEM_DB_DIR'],target='/var/lib/postgresql/data',bind={})],
         healthcheck={'test':['CMD','pg_isready','-h','127.0.0.1','-U','postgres','-d','hobbytree_items']})
     config=dict(name='hobbytree-items',services={'item-api':api,'item-worker':worker,'item-sync':sync,'catalog-db':db},
@@ -86,7 +87,7 @@ class CollectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):c.stage(self.config,self.text,str(alias),'/opt/item-reviewed',self.root/'new')
 
     def test_role_state_secret_and_privilege_changes_rejected(self):
-        for kind in ('mount','privilege','secret','command','creation','overlap'):
+        for kind in ('mount','privilege','secret','command','creation','overlap','db-command'):
             config=copy.deepcopy(self.config);worker=config['services']['item-worker']
             if kind=='mount':worker['volumes'][0]['target']='/other'
             if kind=='privilege':worker['privileged']=True
@@ -94,6 +95,7 @@ class CollectionTests(unittest.TestCase):
             if kind=='command':worker['command']=['sh']
             if kind=='creation':worker['volumes'][0]['bind']['create_host_path']=True
             if kind=='overlap':config['services']['catalog-db']['volumes'][0]['source']=self.state
+            if kind=='db-command':config['services']['catalog-db']['command']=['sh']
             with self.subTest(kind=kind),self.assertRaises((AssertionError,ValueError)):verify(config,collection=True,provider_state_dir=self.state)
 
     def test_paths_and_systemd_substitution_rejected(self):

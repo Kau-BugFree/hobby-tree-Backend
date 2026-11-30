@@ -84,6 +84,10 @@ def verify(config, *, collection=False, provider_state_dir=None):
         assert not db.get('entrypoint') and not db.get('privileged',False) and not db.get('build')
         assert set(db['environment']) == {'POSTGRES_PASSWORD_FILE','POSTGRES_INITDB_ARGS'}
         assert db['environment']['POSTGRES_PASSWORD_FILE'] == '/run/secrets/catalog_admin_password'
+        assert db['environment']['POSTGRES_INITDB_ARGS'] == '--auth-host=scram-sha-256'
+        assert db['command'] == ['postgres','-c','shared_preload_libraries=pg_cron','-c',
+                                 'cron.database_name=hobbytree_items','-c','cron.use_background_workers=on',
+                                 '-c','max_connections=30','-c','shared_buffers=64MB']
     else:
         assert not worker.get('volumes') and 'STATE_DB_PATH' not in worker['environment']
     no_host_path_creation(services['catalog-db']['volumes'][0])
