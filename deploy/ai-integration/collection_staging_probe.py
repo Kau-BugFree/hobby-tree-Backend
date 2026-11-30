@@ -29,6 +29,8 @@ def main():
               '-f',str(source/'compose.items.yml')]
         disabled=json.loads(subprocess.check_output(base+['config','--format','json'],env=env))
         verify(disabled)
+        assert set(disabled['services']['item-worker']['networks'])=={'catalog'}
+        assert 'ADPICK_RATE_LIMIT_PER_MINUTE' not in disabled['services']['item-worker']['environment']
         command=base+['-f',str(source/'compose.items.collection.yml'),'config','--format','json']
         failed=subprocess.run(command,env=env,capture_output=True)
         assert failed.returncode!=0,'Missing state directory variable accepted'
@@ -43,12 +45,16 @@ def main():
                    '-f',str(root/'staged/compose.json')]
         again=host.render_config()
         verify(again,collection=True,provider_state_dir=str(state))
+        assert set(again['services']['item-worker']['networks'])=={'catalog','provider-egress'}
+        assert again['services']['item-worker']['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=='6'
         assert contracts.compose_contract(again,'item-api')==candidate['service']['composeContract']
         changed=root/'override.json'
         changed.write_text(json.dumps({'services':{'item-api':{'image':'example.test/new@sha256:'+'c'*64}}}))
         replaced=host.render_config([changed])
         assert set(replaced['services'])==set(config['services'])
         assert replaced['services']['item-worker']['image']==config['services']['item-worker']['image']
+        assert set(replaced['services']['item-worker']['networks'])=={'catalog','provider-egress'}
+        assert replaced['services']['item-worker']['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=='6'
         assert contracts.compose_contract(replaced,'item-api')==candidate['service']['composeContract']
         assert marker.read_bytes()==b'preserve-synthetic-data'
         print('COLLECTION_RENDER_STAGE_RERENDER_PRESERVED_NO_START')

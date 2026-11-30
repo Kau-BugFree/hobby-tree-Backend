@@ -19,14 +19,25 @@ def verify(config, *, collection=False, provider_state_dir=None):
         raise ValueError('OPTIMIZED_VALIDATION_FORBIDDEN')
     services = config['services']
     assert set(services) == {'catalog-db', 'item-api', 'item-worker', 'item-sync'}
+    assert set(config['networks']) == ({'catalog','ingress','provider-egress'} if collection else {'catalog','ingress'})
     assert config['networks']['catalog']['internal'] is True
     assert not config['networks']['ingress'].get('internal', False)
+    if collection:
+        egress=config['networks']['provider-egress']
+        assert set(egress) <= {'name','driver','internal','external','ipam'}
+        assert egress.get('ipam',{}) == {}
+        assert egress['driver']=='bridge'
+        assert not egress.get('internal',False) and not egress.get('external',False)
+        expected_name=config.get('name','hobbytree-items')+'_provider-egress'
+        assert egress.get('name',expected_name)==expected_name
     for name, service in services.items():
         assert re.fullmatch(r'[a-z0-9./_-]+@sha256:[0-9a-f]{64}', service['image'])
         assert service['pull_policy'] == 'never'
         assert int(service['mem_limit']) == int(service['memswap_limit'])
         assert 0 < int(service['mem_limit']) <= 512 * 1024**2
-        assert set(service['networks']) == ({'catalog', 'ingress'} if name == 'item-api' else {'catalog'})
+        expected_networks={'catalog','ingress'} if name=='item-api' else {'catalog'}
+        if collection and name=='item-worker':expected_networks={'catalog','provider-egress'}
+        assert set(service['networks']) == expected_networks
         env = service.get('environment', {})
         assert not set(env) & {'SERVICE_TOKEN', 'PGPASSWORD', 'POSTGRES_PASSWORD', 'ADPICK_API_KEY'}
         if name != 'catalog-db':
@@ -49,6 +60,8 @@ def verify(config, *, collection=False, provider_state_dir=None):
     worker = services['item-worker']
     if collection:
         assert services['item-api']['restart'] == 'unless-stopped'
+        assert worker['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=='6'
+        assert worker['networks']['provider-egress'] in (None,{})
         assert isinstance(provider_state_dir, str)
         path = PurePosixPath(provider_state_dir)
         assert path.is_absolute() and '..' not in path.parts and str(path) == provider_state_dir
@@ -73,7 +86,7 @@ def verify(config, *, collection=False, provider_state_dir=None):
             assert not service.get('volumes_from')
             allowed = {'ADPICK_STORAGE_APPROVED','ADPICK_FILTERING_APPROVED',
                        'CATALOG_RETENTION_SECONDS','ADPICK_ALLOWED_PURCHASE_HOSTS'}
-            if name == 'item-worker': allowed.add('STATE_DB_PATH')
+            if name == 'item-worker': allowed.update({'STATE_DB_PATH','ADPICK_RATE_LIMIT_PER_MINUTE'})
             assert set(service.get('environment',{})) <= allowed
             assert service['command'] == {'item-api':['api'], 'item-worker':['worker'],
                                           'item-sync':['sync','--help']}[name]
@@ -91,6 +104,7 @@ def verify(config, *, collection=False, provider_state_dir=None):
                                  '-c','max_connections=30','-c','shared_buffers=64MB']
     else:
         assert not worker.get('volumes') and 'STATE_DB_PATH' not in worker['environment']
+        assert all('ADPICK_RATE_LIMIT_PER_MINUTE' not in service.get('environment',{}) for service in services.values())
     no_host_path_creation(services['catalog-db']['volumes'][0])
     no_host_path_creation(services['item-sync']['volumes'][0])
     assert services['catalog-db']['healthcheck']['test'] == [
