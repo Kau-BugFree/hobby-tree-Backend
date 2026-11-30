@@ -2,9 +2,10 @@ import copy
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 from contracts import REGISTRY
 import rehearsal_readiness as r
@@ -117,6 +118,23 @@ class ReadinessTest(unittest.TestCase):
             raw=(root/'bad/readiness.json').read_text()
             self.assertNotIn('must-not-echo',raw)
             self.assertIn('INVALID_INPUT',raw)
+
+    def test_real_cli_does_not_echo_malformed_timestamp(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            host=copy.deepcopy(self.host)
+            host['observedAt']='synthetic-private-value-must-not-echo'
+            (root/'host.json').write_text(json.dumps(host))
+            for v,(m,s) in self.evidence.items():
+                (root/(v+'-scan-review.json')).write_text(json.dumps(m))
+                (root/(v+'-scan-readonly')).mkdir()
+                (root/(v+'-scan-readonly')/'scan.json').write_text(json.dumps(s))
+            p=subprocess.run([sys.executable,str(Path(r.__file__)),
+                '--host-report',str(root/'host.json'),'--review-root',str(root),
+                '--scan-root',str(root),'--output',str(root/'out')],capture_output=True)
+            self.assertEqual(p.returncode,1)
+            self.assertEqual(p.stdout+p.stderr,b'')
+            self.assertEqual(json.loads((root/'out/readiness.json').read_text())['status'],'INVALID_INPUT')
 
 
 if __name__=='__main__':unittest.main()

@@ -110,7 +110,11 @@ def main():
     p.add_argument('--output', required=True, help='New evidence directory, never overwritten')
     p.add_argument('--window-minutes', type=int, default=90)
     args = p.parse_args()
-    result = collect(args.host_report, args.review_root, args.scan_root, args.output, args.window_minutes)
+    try:
+        result = collect(args.host_report, args.review_root, args.scan_root, args.output, args.window_minutes)
+    except Exception:
+        # Exception messages can contain malformed input strings. Keep them off CLI output too.
+        return 1
     return 0 if result['status'] == 'CAPTURED_INPUTS_VALID' else 2
 
 
