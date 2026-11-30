@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "coach-c3-20261201-r1",
+  "service": "coach",
+  "image": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-coach@sha256:db467d830849fcc590e6b00406b48dc8535d65e32cb057342c79847599724e73",
+  "previousImage": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-coach@sha256:3637f822bd66a694aff85ffb3bc66bea18442639586c1a54b6a619c906da0972",
+  "sourceSha": "9364bface2638fb62c54edef6782ea58d5d73df9",
+  "dataContract": "5ca3ac54d5a17ba1bed134fe58814dfe28812f4215c5c3a9823d6f3d4abee167",
+  "reviewedFindings": [
+    ["CVE-2026-91094", "dpkg", "1.22.22", "MEDIUM"]
+  ],
+  "reviewExpiresAt": "2026-12-01T15:53:50.893311+00:00"
+}
