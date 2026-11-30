@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from contracts import SERVICES, scan_gate, validate_manifest
+from contracts import SERVICES, iso_time, scan_gate, scan_time, validate_manifest
 
 
 def capture(manifest, profile, aws='aws'):
@@ -35,9 +35,9 @@ def collect(manifest, profile, output, aws='aws'):
         (output / 'scan.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         scan_gate(manifest, report)
         now = datetime.now(timezone.utc)
-        expiry = min(datetime.fromisoformat(report['imageScanFindings'][key].replace('Z', '+00:00'))
+        expiry = min(scan_time(report['imageScanFindings'][key])
                      + timedelta(hours=24) for key in ('imageScanCompletedAt', 'vulnerabilitySourceUpdatedAt'))
-        expiry = min(expiry, datetime.fromisoformat(manifest['reviewExpiresAt'].replace('Z', '+00:00')))
+        expiry = min(expiry, iso_time(manifest['reviewExpiresAt']))
         result.update(passed=True, imageDigest=report['imageId']['imageDigest'],
                       verifiedAt=now.isoformat(), expiresAt=expiry.isoformat())
     except Exception as error:

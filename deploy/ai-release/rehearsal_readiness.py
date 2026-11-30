@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from contracts import REGISTRY, require, scan_gate
+from contracts import REGISTRY, require, scan_gate, scan_time
 
 SOURCE = '8c811b2c7d3a5d8b695bbc912d27e43a56dc1155'
 IMAGES = dict(old='2e07ac83775fe147aa05c482b4c8a699f9a63541c7beb7326aeb03958de9afdb',
@@ -58,7 +58,7 @@ def assess(host, evidence, minutes=90, now=None):
         scan_gate(manifest, report, now=now)
         scan = report['imageScanFindings']
         expiry = min(date(manifest['reviewExpiresAt']),
-            *(date(scan[k]) + timedelta(hours=24)
+            *(scan_time(scan[k]) + timedelta(hours=24)
               for k in ('imageScanCompletedAt', 'vulnerabilitySourceUpdatedAt')))
         expires.append(expiry)
         if expiry <= now + timedelta(minutes=minutes): reasons.append(variant + ':SCAN_EXPIRES_DURING_WINDOW')
