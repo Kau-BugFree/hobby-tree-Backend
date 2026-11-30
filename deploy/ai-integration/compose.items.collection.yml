@@ -1,0 +1,17 @@
+# Explicit opt-in candidate; flags do not prove provider permission. Base remains disabled.
+services:
+  item-api:
+    environment:
+      ADPICK_STORAGE_APPROVED: "true"
+      ADPICK_FILTERING_APPROVED: "false"
+  item-worker:
+    environment:
+      ADPICK_STORAGE_APPROVED: "true"
+      ADPICK_FILTERING_APPROVED: "true"
+      STATE_DB_PATH: /var/lib/item-provider-state/provider-state.sqlite3
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ${ITEM_PROVIDER_STATE_DIR:?Existing reviewed provider-state directory required}
+        target: /var/lib/item-provider-state
+        bind: {create_host_path: false}

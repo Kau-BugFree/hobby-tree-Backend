@@ -109,6 +109,18 @@ class DockerHost:
         for directory, expected in self.p["protectedTrees"].items():
             require(tree_digest(directory) == expected, "ASSET_TREE_DRIFT")
 
+    def render_config(self, overrides=()):
+        # Opt-in for a reviewed item collection policy only; existing policies keep their behavior.
+        profiles = self.target.get('configProfiles', [])
+        require(profiles in ([], ['*']) and (not profiles or self.m['service'] == 'item-api'),
+                'CONFIG_PROFILE_SCOPE')
+        argv = list(self.base)
+        for path in overrides:
+            argv += ['-f', str(path)]
+        for profile in profiles:
+            argv += ['--profile', profile]
+        return json.loads(command(argv + ['config', '--format', 'json']))
+
     def preflight(self):
         require(self.p["enabled"] is True, "HOST_DISABLED")
         require(self.p["protectedFiles"] and self.p["protectedTrees"]
@@ -116,7 +128,7 @@ class DockerHost:
         require(self.m["dataContract"] == self.target["dataContract"], "DATA_SCHEMA_OR_ASSET_CHANGE")
         require(shutil.disk_usage(self.work).free >= self.p["minimumFreeBytes"], "DISK_HEADROOM")
         self.protected()
-        config = json.loads(command(self.base + ["config", "--format", "json"]))
+        config = self.render_config()
         require(compose_contract(config, self.m["service"]) == self.target["composeContract"], "COMPOSE_DRIFT")
         records = [json.loads(p.read_bytes()) for p in self.work.parent.glob("*/journal.json")]
         approved = approved_images(self.p, records)
@@ -138,7 +150,7 @@ class DockerHost:
         atomic(self.work / "original-compose", self.compose.read_bytes())
         candidate = {"services": {self.m["service"]: {"image": self.m["image"]}}}
         write_json(self.work / "override.json", candidate)
-        resolved = json.loads(command(self.base + ["-f", str(self.work / "override.json"), "config", "--format", "json"]))
+        resolved = self.render_config([self.work / 'override.json'])
         require(compose_contract(resolved, self.m["service"]) == compose_contract(config, self.m["service"]), "NON_IMAGE_CHANGE")
         # Persist an image-only edit by using the fully resolved Compose document. All paths must be absolute.
         write_json(self.work / "candidate-compose", resolved)
