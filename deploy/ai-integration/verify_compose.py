@@ -48,6 +48,7 @@ def verify(config, *, collection=False, provider_state_dir=None):
     assert services['item-sync']['restart'] == 'no'
     worker = services['item-worker']
     if collection:
+        assert services['item-api']['restart'] == 'unless-stopped'
         assert isinstance(provider_state_dir, str)
         path = PurePosixPath(provider_state_dir)
         assert path.is_absolute() and '..' not in path.parts and str(path) == provider_state_dir

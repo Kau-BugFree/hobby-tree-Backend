@@ -60,10 +60,14 @@ def unit(target):
 
 def stage(config, env_contents, provider_state, target, output):
     safe_path(target)
+    if Path(target).resolve()!=Path(target).absolute():raise ValueError('TARGET_SYMLINK')
     values=settings(env_contents,provider_state)
     state=Path(provider_state)
     if state.resolve()!=state.absolute() or not state.is_dir():
         raise ValueError('EXISTING_PROVIDER_STATE_REQUIRED')
+    secret_dir=Path(values['ITEM_SECRET_DIR'])
+    if state==secret_dir or state in secret_dir.parents or secret_dir in state.parents:
+        raise ValueError('STATE_SECRET_DIR_OVERLAP')
     verify(config,collection=True,provider_state_dir=provider_state)
     if str(ipaddress.IPv4Address(values['AI_PRIVATE_IP'])) != config['services']['item-api']['ports'][0]['host_ip']:
         raise ValueError('INGRESS_IP_DRIFT')
@@ -76,6 +80,8 @@ def stage(config, env_contents, provider_state, target, output):
         for volume in service.get('volumes',[]):safe_path(volume['source'])
     if config['services']['catalog-db']['volumes'][0]['source']!=values['ITEM_DB_DIR']:
         raise ValueError('DB_PATH_DRIFT')
+    if config['services']['catalog-db']['volumes'][0]['target']!='/var/lib/postgresql/data':
+        raise ValueError('DB_TARGET_DRIFT')
     if config['services']['item-sync']['volumes'][0]['source']!=values['ITEM_EXPORT_DIR']:
         raise ValueError('EXPORT_PATH_DRIFT')
     for name,secret in config['secrets'].items():

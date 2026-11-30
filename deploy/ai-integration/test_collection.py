@@ -98,6 +98,31 @@ class CollectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'SYMLINK_DATA_OR_SECRET_PATH'):
             c.settings(''.join(k+'='+v+'\n' for k,v in values.items()),self.state)
 
+    def test_secret_directory_overlap_rejected_before_output(self):
+        for secret_dir in (self.root,Path(self.state),Path(self.state)/'secrets'):
+            values=dict(self.env);values['ITEM_SECRET_DIR']=str(secret_dir)
+            config=copy.deepcopy(self.config)
+            for name,secret in config['secrets'].items():secret['file']=str(secret_dir/name)
+            with self.subTest(secret_dir=secret_dir),self.assertRaisesRegex(ValueError,'STATE_SECRET_DIR_OVERLAP'):
+                c.stage(config,''.join(k+'='+v+'\n' for k,v in values.items()),self.state,
+                        '/opt/item-reviewed',self.root/'rejected')
+            self.assertFalse((self.root/'rejected').exists())
+
+    def test_target_symlink_and_db_mount_drift_rejected_before_output(self):
+        alias=self.root/'target-alias';alias.symlink_to(self.state,target_is_directory=True)
+        for target in (str(alias),str(alias/'not-created')):
+            with self.subTest(target=target),self.assertRaisesRegex(ValueError,'TARGET_SYMLINK'):
+                c.stage(self.config,self.text,self.state,target,self.root/'rejected')
+            self.assertFalse((self.root/'rejected').exists())
+        self.config['services']['catalog-db']['volumes'][0]['target']='/wrong-data'
+        with self.assertRaisesRegex(ValueError,'DB_TARGET_DRIFT'):self.stage()
+        self.assertFalse((self.root/'staged').exists())
+
+    def test_api_restart_policy_drift_rejected(self):
+        self.config['services']['item-api']['restart']='no'
+        with self.assertRaises(AssertionError):self.stage()
+        self.assertFalse((self.root/'staged').exists())
+
     def test_role_state_secret_and_privilege_changes_rejected(self):
         for kind in ('mount','privilege','secret','command','creation','overlap','db-command'):
             config=copy.deepcopy(self.config);worker=config['services']['item-worker']
