@@ -98,7 +98,7 @@ def main():
     tag = 'hobbytree/coach-gpu:c3-' + revision[:12]
     require(subprocess.run(['docker', 'image', 'inspect', tag], stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL).returncode != 0, 'CANDIDATE_TAG_EXISTS')
-    subprocess.run(['docker', 'build', '--builder', 'default', '--network', 'none', '--pull=false',
+    subprocess.run(['docker', 'build', '--network', 'none', '--pull=false',
                     '--provenance=false', '--sbom=false', '--platform', 'linux/amd64',
                     '-t', tag, str(output)], check=True)
     require(json.loads(run(['docker', 'image', 'inspect', args.base_image]))[0] == base, 'LOCAL_BASE_CHANGED')
