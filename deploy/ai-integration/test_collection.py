@@ -22,8 +22,8 @@ def fixture(root):
                 secrets=['item_service_token','item_db_password'],mem_limit='268435456',memswap_limit='268435456')
     api=copy.deepcopy(common);api.update(command=['api'],restart='unless-stopped',networks={'catalog':None,'ingress':None},ports=[dict(host_ip=env['AI_PRIVATE_IP'],published='8001',target=8001)])
     api['environment']['ADPICK_STORAGE_APPROVED']='true'
-    worker=copy.deepcopy(common);worker.update(command=['worker'],profiles=['collection'],restart='unless-stopped',volumes=[dict(type='bind',source=state,target='/var/lib/item-provider-state',bind={'create_host_path':False})])
-    worker['environment'].update(ADPICK_STORAGE_APPROVED='true',ADPICK_FILTERING_APPROVED='true',STATE_DB_PATH='/var/lib/item-provider-state/provider-state.sqlite3')
+    worker=copy.deepcopy(common);worker.update(command=['worker'],profiles=['collection'],restart='unless-stopped',networks={'catalog':None,'provider-egress':None},volumes=[dict(type='bind',source=state,target='/var/lib/item-provider-state',bind={'create_host_path':False})])
+    worker['environment'].update(ADPICK_STORAGE_APPROVED='true',ADPICK_FILTERING_APPROVED='true',ADPICK_RATE_LIMIT_PER_MINUTE='6',STATE_DB_PATH='/var/lib/item-provider-state/provider-state.sqlite3')
     worker['secrets'].append('adpick_api_key')
     sync=copy.deepcopy(common);sync.update(command=['sync','--help'],profiles=['sync'],restart='no',volumes=[dict(type='bind',source=env['ITEM_EXPORT_DIR'],target='/exports',read_only=True,bind={})])
     db=dict(image=env['ITEM_DB_IMAGE'],pull_policy='never',networks={'catalog':None},mem_limit='536870912',memswap_limit='536870912',
@@ -32,7 +32,7 @@ def fixture(root):
         volumes=[dict(type='bind',source=env['ITEM_DB_DIR'],target='/var/lib/postgresql/data',bind={})],
         healthcheck={'test':['CMD','pg_isready','-h','127.0.0.1','-U','postgres','-d','hobbytree_items']})
     config=dict(name='hobbytree-items',services={'item-api':api,'item-worker':worker,'item-sync':sync,'catalog-db':db},
-        networks={'catalog':{'internal':True},'ingress':{}},
+        networks={'catalog':{'internal':True},'ingress':{},'provider-egress':{'driver':'bridge'}},
         secrets={n:{'file':env['ITEM_SECRET_DIR']+'/'+n} for n in ['item_service_token','item_db_password','item_db_init_password','catalog_admin_password','adpick_api_key']})
     return env,state,config
 
@@ -73,6 +73,56 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(c.contracts.compose_contract(changed,'item-api'),old)
         changed['services']['item-worker']['image']='example.test/new@sha256:'+'c'*64
         self.assertNotEqual(c.contracts.compose_contract(changed,'item-api'),old)
+
+    def test_only_collection_worker_has_dedicated_egress(self):
+        verify(self.config,collection=True,provider_state_dir=self.state)
+        for name in ('item-api','item-sync','catalog-db'):
+            config=copy.deepcopy(self.config)
+            config['services'][name]['networks']['provider-egress']=None
+            with self.subTest(name=name),self.assertRaises(AssertionError):verify(config,collection=True,provider_state_dir=self.state)
+        for networks in ({'catalog':None},{'catalog':None,'ingress':None},
+                         {'catalog':None,'provider-egress':None,'ingress':None}):
+            config=copy.deepcopy(self.config);config['services']['item-worker']['networks']=networks
+            with self.subTest(networks=networks),self.assertRaises(AssertionError):verify(config,collection=True,provider_state_dir=self.state)
+
+    def test_egress_network_definition_and_worker_ports_are_fixed(self):
+        changes=[('driver','host'),('driver','overlay'),('internal',True),('external',True),
+                 ('name','hobbytree-items_catalog'),('driver_opts',{'unreviewed':'true'}),
+                 ('ipam',{'config':[{'subnet':'10.99.0.0/24'}]})]
+        for key,value in changes:
+            config=copy.deepcopy(self.config);config['networks']['provider-egress'][key]=value
+            with self.subTest(key=key,value=value),self.assertRaises(AssertionError):verify(config,collection=True,provider_state_dir=self.state)
+        for kind in ('catalog-internet','extra-network','worker-ports','endpoint-options'):
+            config=copy.deepcopy(self.config)
+            if kind=='catalog-internet':config['networks']['catalog']['internal']=False
+            if kind=='extra-network':config['networks']['unreviewed']={}
+            if kind=='worker-ports':config['services']['item-worker']['ports']=[{'target':8001,'published':'8001'}]
+            if kind=='endpoint-options':config['services']['item-worker']['networks']['provider-egress']={'ipv4_address':'10.99.0.10'}
+            with self.subTest(kind=kind),self.assertRaises(AssertionError):verify(config,collection=True,provider_state_dir=self.state)
+
+    def test_rate_limit_is_exact_six_and_worker_only(self):
+        for value in ('','0','5','7','06','6.0',6,True,None):
+            config=copy.deepcopy(self.config)
+            if value is None:config['services']['item-worker']['environment'].pop('ADPICK_RATE_LIMIT_PER_MINUTE')
+            else:config['services']['item-worker']['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=value
+            with self.subTest(value=value),self.assertRaises((AssertionError,KeyError)):verify(config,collection=True,provider_state_dir=self.state)
+        for name in ('item-api','item-sync','catalog-db'):
+            config=copy.deepcopy(self.config);config['services'][name]['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']='6'
+            with self.subTest(name=name),self.assertRaises(AssertionError):verify(config,collection=True,provider_state_dir=self.state)
+
+    def test_other_networks_cannot_alias_egress_or_become_external(self):
+        for name in ('catalog','ingress'):
+            for key,value in [('name','hobbytree-items_provider-egress'),('external',True),('driver','host')]:
+                config=copy.deepcopy(self.config);config['networks'][name][key]=value
+                with self.subTest(name=name,key=key),self.assertRaises(AssertionError):verify(config,collection=True,provider_state_dir=self.state)
+
+    def test_worker_rate_and_network_remain_in_image_only_contract(self):
+        old=c.contracts.compose_contract(self.config,'item-api')
+        for kind in ('rate','network'):
+            changed=copy.deepcopy(self.config)
+            if kind=='rate':changed['services']['item-worker']['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']='7'
+            else:changed['services']['item-worker']['networks'].pop('provider-egress')
+            with self.subTest(kind=kind):self.assertNotEqual(c.contracts.compose_contract(changed,'item-api'),old)
 
     def test_plaintext_unknown_and_duplicate_env_rejected(self):
         for extra in ['SERVICE_TOKEN=synthetic-secret\n','ITEM_API_IMAGE=duplicate\n','UNKNOWN=x\n']:

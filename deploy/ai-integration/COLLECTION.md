@@ -19,6 +19,29 @@ true는 공급자 저장/재사용/보관 기간의 허용 증빙이 아니다. 
 원본 AI revision 0920a3a의 worker는 Asia/Seoul 03:00 이상~05:00 미만을 요청 전에 확인한다.
 이 PR은 그 코드·시간대·상품 수집 정책·기존 운영 worker를 변경하지 않는다.
 
+## worker 전용 egress와 속도 제한
+
+Issue #343. B0에서 확인된 실제 배치를 명시적 collection 계약으로 관리한다.
+API는 `catalog + ingress`, worker만 `catalog + provider-egress`, sync/DB는 `catalog`만 사용한다.
+catalog의 internal=true와 worker의 공개 포트 없음은 유지한다. 기본 false 파일에는 이 egress와
+속도 제한을 추가하지 않는다.
+세 네트워크 모두 같은 project의 고유 기본 이름을 유지하고 external/다른 driver를 허용하지 않는다.
+catalog/ingress의 물리 이름을 egress 이름으로 바꿔 격리를 우회하는 구성도 차단한다.
+
+provider-egress는 같은 Compose project의 기본 bridge이며 internal/external=false(생략 포함)다.
+Compose가 추가하는 빈 ipam 필드는 허용하고, 임의 IPAM·외부 네트워크·driver/driver_opts 변경·
+이름 alias·endpoint 옵션·다른 역할의 연결은 거절한다.
+이 Docker network는 worker outbound 연결을 위한 것으로 공급자 도메인만 허용하는 방화벽이 아니다.
+Secret 역할·구매 URL host 검증·03~05시 창 등 기존 AI 검증을 대체하지 않는다.
+
+worker 환경변수 `ADPICK_RATE_LIMIT_PER_MINUTE`는 문자열 `6`으로 고정한다. 누락·다른 값과
+API/sync/DB에 이 변수를 넣는 구성은 거절한다. API 이미지 교체 계약에도 worker 네트워크·rate 값이
+포함되어 변경을 drift로 검출한다. 현재 source는 worker 이미지 자체를 교체하거나 limiter 코드를 변경하지 않는다.
+
+기존 B0 source/원본 사본/실패 기록은 보존한다. 이번 코드 병합만으로 패키지를 재전송하거나
+설치·서비스 재시작·B0/B/C 시험·상품/유료 호출을 하지 않는다. 병합 후 새 source로 패키지를 다시 고정하고
+실제 구성과 렌더링을 재대조한 뒤 별도 운영 승인으로 재개한다.
+
 ## 기존 provider-state 경로의 영구 설정
 
 로컬 검토용 env에는 기존 6개 항목과 아래 항목을 명시한다. 비밀정보는 env에 넣지 않고 기존 file Secret을 사용한다.

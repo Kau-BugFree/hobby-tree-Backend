@@ -8,10 +8,15 @@ services:
     environment:
       ADPICK_STORAGE_APPROVED: "true"
       ADPICK_FILTERING_APPROVED: "true"
+      ADPICK_RATE_LIMIT_PER_MINUTE: "6"
       STATE_DB_PATH: /var/lib/item-provider-state/provider-state.sqlite3
+    networks: [catalog, provider-egress]
     restart: unless-stopped
     volumes:
       - type: bind
         source: ${ITEM_PROVIDER_STATE_DIR:?Existing reviewed provider-state directory required}
         target: /var/lib/item-provider-state
         bind: {create_host_path: false}
+networks:
+  provider-egress:
+    driver: bridge
