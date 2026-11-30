@@ -81,7 +81,12 @@ def validate_trial(root, manifest, recover=False):
             'OFFLINE_TRIAL_REQUIRED')
     require(service['cap_drop'] == ['ALL'] and service['security_opt'] == ['no-new-privileges:true'],
             'TRIAL_PRIVILEGES')
-    require(service['mem_limit'] in ('128m', 134217728) and service['pids_limit'] == 32
+    # Compose may persist bytes as a decimal string after the first image-only edit.
+    # Accept only the same bounded value; never coerce floats, bools or other units.
+    memory = service['mem_limit']
+    require(((type(memory) is int and memory == 134217728)
+             or (type(memory) is str and memory in ('128m', '134217728')))
+            and service['pids_limit'] == 32
             and service['stop_grace_period'] == '1s', 'TRIAL_LIMITS')
     mounts = service['volumes']
     require(len(mounts) == 3, 'TRIAL_MOUNTS')

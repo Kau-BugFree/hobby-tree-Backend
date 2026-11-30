@@ -83,6 +83,12 @@ class TrialContracts(unittest.TestCase):
         self.compose['services']['coach']['volumes'][1]['read_only'] = False
         with self.assertRaisesRegex(ValueError, 'TRIAL_BIND'): self.check()
 
+    def test_host_bind_still_requires_explicit_no_path_creation(self):
+        for value in ({}, {'create_host_path': True}):
+            with self.subTest(value=value):
+                self.compose['services']['coach']['volumes'][0]['bind'] = value
+                with self.assertRaisesRegex(ValueError, 'TRIAL_BIND'): self.check()
+
     def test_protected_path_must_be_synthetic(self):
         self.policy['protectedFiles'] = {'/etc/hobbytree/ai.properties': 'x'}
         with self.assertRaisesRegex(ValueError, 'TRIAL_PATH_ESCAPE'): self.check()
@@ -106,6 +112,26 @@ class TrialContracts(unittest.TestCase):
         service.update(command=None, entrypoint=None, mem_limit=134217728)
         del service['volumes'][2]['read_only']
         self.check()
+
+    def test_rendered_memory_bytes_support_next_release_and_recovery(self):
+        service = self.compose['services']['coach']
+        service['mem_limit'] = '134217728'
+        self.check()
+        # The first successful replacement becomes the next release's previous image.
+        service['image'] = self.manifest['image']
+        self.manifest['previousImage'] = service['image']
+        self.manifest['image'] = self.image + 'e'*64
+        self.check()
+        service['image'] = self.manifest['image']
+        self.check(recover=True)
+
+    def test_reject_other_memory_limits_and_non_integral_types(self):
+        for value in (True, False, 134217728.0, None, 0, 134217727, 134217729,
+                      '134217727', '134217729', '256m', '128M', '0.125g',
+                      '134217728.0', ' 134217728', '134217728 ', '0134217728'):
+            with self.subTest(value=value):
+                self.compose['services']['coach']['mem_limit'] = value
+                with self.assertRaisesRegex(ValueError, 'TRIAL_LIMITS'): self.check()
 
     def test_evidence_links_rejected(self):
         if os.name == 'nt': self.skipTest('Linux-only link fixture')
