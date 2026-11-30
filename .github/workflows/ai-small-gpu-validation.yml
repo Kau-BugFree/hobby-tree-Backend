@@ -51,6 +51,7 @@ jobs:
           python deploy/ai-gpu-small/check_upstream_contract.py
           python deploy/ai-gpu-small/prepare_source.py ai-source "$RUNNER_TEMP/gpu-source"
           python deploy/ai-gpu-small/verify_source.py "$RUNNER_TEMP/gpu-source"
+          python deploy/ai-gpu-small/check_readonly_adaptation.py "$RUNNER_TEMP/gpu-source"
           python -m py_compile deploy/ai-gpu-small/*.py
           python deploy/ai-gpu-small/verify_compose.py
 
@@ -94,6 +95,24 @@ jobs:
             --tmpfs /tmp:size=256m,nosuid,nodev --tmpfs /fixture:size=1g,mode=1777,nosuid,nodev \
             -v "$PWD/deploy/ai-gpu-small/check_recipe_scan.py:/probe/check_recipe_scan.py:ro" \
             -e PYTHONPATH=/service --entrypoint python hobbytree/coach-gpu:ci /probe/check_recipe_scan.py --fixture-parent /fixture
+      - name: Readonly index startup, three-scope retrieval and writable session persistence
+        run: |
+          fixture_dir="$RUNNER_TEMP/readonly-index-fixture"
+          mkdir -m 700 "$fixture_dir"
+          docker run --rm --user "$(id -u):$(id -g)" --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:size=256m,nosuid,nodev -v "$fixture_dir:/fixture" \
+            -v "$PWD/deploy/ai-gpu-small:/probe:ro" -e PYTHONPATH=/service:/probe \
+            --entrypoint python hobbytree/coach-gpu:ci /probe/readonly_index_probe.py --prepare /fixture/index
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:size=256m,nosuid,nodev --tmpfs /state:size=32m,mode=1777,nosuid,nodev \
+            -v "$fixture_dir/index:/index:ro" -v "$PWD/deploy/ai-gpu-small:/probe:ro" \
+            -e PYTHONPATH=/service:/probe --entrypoint python hobbytree/coach-gpu:ci \
+            /probe/readonly_index_probe.py --index /index --state /state
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:size=256m,nosuid,nodev \
+            -v "$fixture_dir/stale-index:/index:ro" -v "$PWD/deploy/ai-gpu-small:/probe:ro" \
+            -e PYTHONPATH=/service:/probe --entrypoint python hobbytree/coach-gpu:ci \
+            /probe/readonly_index_probe.py --index /index --expect-stale
       - name: Patched library and bounded runtime security assumptions
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp --entrypoint python hobbytree/coach-gpu:ci /service/check_image_security.py
