@@ -23,10 +23,17 @@ JOURNAL = Path('/var/lib/hobbytree-ai-release')
 INSTALLED = Path('/opt/hobbytree-ai-release/runner.py')
 SCOPES = Path('/var/lib/hobbytree-ai-rehearsal')
 RUNNER_HASHES = {
-    'runner.py': 'e8af2ae47ef83a6834c08bd0447c72048d2f4f24b128fa18aa954c3fbbdc58a6',
+    'runner.py': 'afe91bb9f0e287713af0764ed6485d2f6673423c5a79904443db4144318ebde3',
     'contracts.py': 'bad5a847705a1cbe68237afcf6a6ecf525e78a8326e2f2ee089d2722d6956692',
     'drain.py': '17438ffbdaf3f7f3f5790d5458e76b0d803979e5d022de197fc39ba046430a66',
 }
+
+
+def verify_installed_runner():
+    """Fixed reviewed bytes only; no auto-adoption of a newly installed runner."""
+    for name, expected in RUNNER_HASHES.items():
+        installed = trusted_file(INSTALLED.with_name(name))
+        require(hashlib.sha256(installed.read_bytes()).hexdigest() == expected, 'INSTALLED_RUNNER_DRIFT')
 
 
 def inventory(root):
@@ -152,9 +159,7 @@ def main():
     manifest_file = within(root, args.manifest)
     manifest = validate_manifest(json.loads(manifest_file.read_bytes()))
     validate_trial(root, manifest, args.recover)
-    for name, expected in RUNNER_HASHES.items():
-        installed = trusted_file(INSTALLED.with_name(name))
-        require(hashlib.sha256(installed.read_bytes()).hexdigest() == expected, 'INSTALLED_RUNNER_DRIFT')
+    verify_installed_runner()
     import base64
     os.environ['SSM_Manifest'] = base64.b64encode(manifest_file.read_bytes()).decode()
     return isolated_command(root, [sys.executable, str(INSTALLED)] + (['--recover'] if args.recover else []))

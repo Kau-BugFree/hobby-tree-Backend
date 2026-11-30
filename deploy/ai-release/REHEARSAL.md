@@ -1,7 +1,25 @@
 # B 합성 이미지 교체·복구 시험
 
 Issue #333. 구현·로컬 검증 전용이며 **ECR 게시, 설치, 서버 실행을 승인하지 않는다**.
-운영 실행기는 기존 main 그대로 사용한다. 이 도구는 자동배포 활성화 도구가 아니다.
+이 도구는 자동배포 활성화 도구가 아니다. 실행 runner는 아래 고정 버전과 일치해야 한다.
+
+## collection 병합 후 runner 설치 순서
+
+Issue #341. #340 병합 3904ee48b7cc0d244e080500d13f8b3b6e714354의 runner를 고정한다.
+runner.py SHA-256은 `afe91bb9f0e287713af0764ed6485d2f6673423c5a79904443db4144318ebde3`다.
+contracts/drain 고정값은 유지한다. 기존 236da114 runner나 다른 파일은 `INSTALLED_RUNNER_DRIFT`로
+거절한다. 해시 비교를 생략하거나 실제 설치본으로 고정값을 자동 갱신하지 않는다.
+
+별도 운영 승인 후 기존 설치 파일·정책·journal·기동 구성을 보존하고 새 runner를 **비활성 상태로**
+설치해야 이 버전의 B 도구를 실행할 수 있다. 이전 B 패키지와 새 runner를 섞어 쓰지 않는다.
+collection 설치 후보의 env·단일 Compose·systemd 및 실제 runtime/data 계약 검증은
+[COLLECTION.md](../ai-integration/COLLECTION.md)를 따른다. 후보의 null 계약을 임의 값으로 채우지 않는다.
+준비물 API/worker를 재생성하려면 해당 중단도 별도 승인 범위에 포함한다. 이번 문서는 설치를 실행하지 않는다.
+
+비활성 설치 후 현재 서비스별 계약을 새로 조회·검증하고 fresh scan이 전체 시험 창을 덮을 때만
+B로 넘어간다. 준비물 API/worker/DB·provider-state를 B 합성 시험 대상으로 바꾸지 않는다.
+설치 실패 시 원래 파일로 되돌리되 실패 기록과 새 provider/catalog/세션 데이터는 보존한다.
+구형 runner로 복원했다면 새 B 도구를 실행하지 않는다. C 플래그는 호스트·GitHub 모두 false 유지한다.
 
 ## 로컬 준비
 
