@@ -37,6 +37,7 @@ COPY deploy/ai-gpu-small/stt_config.py /service/stt_vendor/config.py
 COPY deploy/ai-gpu-small/stt_runtime.py ./
 COPY deploy/ai-server/assets-manifest.json ./assets-manifest.json
 COPY deploy/ai-gpu-small/gpu_runtime.py deploy/ai-gpu-small/gpu_launcher.py deploy/ai-gpu-small/check_no_gpu.py ./
+COPY deploy/ai-gpu-small/readonly_index.py ./readonly_index.py
 COPY deploy/ai-gpu-small/check_image_security.py ./
 RUN --mount=type=bind,source=deploy/ai-gpu-small/prepare_trial_index.py,target=/tmp/prepare_trial_index.py \
     python /tmp/prepare_trial_index.py

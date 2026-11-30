@@ -2,6 +2,8 @@
 
 Issue #303. **이 파일·CI는 AWS 설치/게시/서비스 활성화를 실행하지 않는다.**
 기본 준비물 API는 저장 허용 false, worker는 profile로 제외, DB 예약은 미설치다.
+명시적 collection overlay·provider-state·단일 서비스/자동배포 Compose staging은
+[collection 구성 규약](COLLECTION.md)을 따른다. 기본 false 검증을 완화하거나 운영 설치를 자동 실행하지 않는다.
 STT 설정 생성 도구도 false만 출력한다. 기존 코치·추천·세션을 변경하지 않는다.
 
 ## 고정 입력과 빌드

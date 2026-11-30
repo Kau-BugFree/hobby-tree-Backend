@@ -29,3 +29,14 @@ jobs:
         run: GOTOOLCHAIN=local go test -v ssm_pattern_test.go
       - name: Real firewall in a new isolated network namespace
         run: sudo python3 deploy/ai-release/netns_probe.py
+      - name: Prepare synthetic images and preserve dialogue through rollback
+        run: |
+          python3 deploy/ai-release/rehearsal_images.py --output "$RUNNER_TEMP/ai-rehearsal-images"
+          python3 deploy/ai-release/rehearsal_integration.py --images "$RUNNER_TEMP/ai-rehearsal-images/images.json"
+      - name: Real mount namespace crash and evidence preservation
+        run: |
+          docker run --rm --network none --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
+            --mount "type=bind,source=$PWD/deploy/ai-release,target=/source,readonly" \
+            --env PYTHONDONTWRITEBYTECODE=1 --workdir /source \
+            python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 \
+            python rehearsal_namespace_probe.py

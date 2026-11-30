@@ -1,10 +1,29 @@
 """Adapt the verified AI source copy to the released Windows-built indexes."""
+import ast
 import hashlib
+import json
 from pathlib import Path
+
+
+def function_body(source, name, body):
+    matches = [node for node in ast.parse(source).body if isinstance(node, ast.FunctionDef) and node.name == name]
+    if len(matches) != 1 or matches[0].decorator_list:
+        raise ValueError('Review the upstream readonly index adapter')
+    node = matches[0]
+    lines = source.splitlines(keepends=True)
+    return ''.join(lines[:node.body[0].lineno - 1]) + body + ''.join(lines[node.end_lineno:])
 
 
 def main(root):
     # The build has already verified every input against the pinned AI revision.
+    raw = (root / 'source.json').read_bytes()
+    if hashlib.sha256(raw).hexdigest() != '13e3be96bf64283b8ca76c6669abbc2bd0f8e1c38779687755a20e2209c5bf67':
+        raise ValueError('AI_SOURCE_MANIFEST')
+    manifest = json.loads(raw)
+    inputs = ['app/retrieval.py', 'app/recipe_dense.py', 'data/coaching_knowledge.jsonl']
+    before = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in inputs}
+    if any(before[name] != manifest['files'][name] for name in inputs):
+        raise ValueError('AI_SOURCE_HASH')
     # Change only the traversal order, retaining upstream's per-file and config hashes.
     module = root / "app/recipe_dense.py"
     source = module.read_text(encoding="utf-8")
@@ -25,7 +44,33 @@ def main(root):
         if source.count(statement) != 1:
             raise ValueError("Review the upstream recipe generation queries")
         source = source.replace(statement, statement.replace("FROM records WHERE", "FROM records NOT INDEXED WHERE"))
-    module.write_text(source, encoding="utf-8")
+    reader = '''sqlite3.connect(f'{(index / "retrieval.sqlite").as_uri()}?mode=ro', uri=True)'''
+    if source.count(reader) != 2 or source.count('import sqlite3\n') != 1:
+        raise ValueError('Review the upstream recipe SQLite readers')
+    source = source.replace('import sqlite3\n', 'import sqlite3\nfrom readonly_index import connect_index\n')
+    source = source.replace(reader, 'connect_index(index / "retrieval.sqlite")')
+    source = function_body(source, 'build_recipe_dense',
+                           "    raise ValueError('READONLY_INDEX_REBUILD_FORBIDDEN')\n")
+
+    retrieval = root / 'app/retrieval.py'
+    retrieval_source = retrieval.read_text(encoding='utf-8')
+    for anchor in ('import sqlite3\n', 'sqlite3.connect(path, timeout=60)',
+                   '    connection.execute("PRAGMA journal_mode=WAL")\n',
+                   '        self.index_dir.mkdir(parents=True, exist_ok=True)\n'):
+        if retrieval_source.count(anchor) != 1:
+            raise ValueError('Review the upstream retrieval SQLite initialization')
+    retrieval_source = retrieval_source.replace('import sqlite3\n',
+        'import sqlite3\nfrom readonly_index import connect_index, validate_schema\n')
+    retrieval_source = retrieval_source.replace('sqlite3.connect(path, timeout=60)', 'connect_index(path)')
+    retrieval_source = retrieval_source.replace('    connection.execute("PRAGMA journal_mode=WAL")\n', '')
+    retrieval_source = retrieval_source.replace('        self.index_dir.mkdir(parents=True, exist_ok=True)\n',
+        "        if not self.index_dir.is_dir():\n            raise ValueError('READONLY_INDEX_DIRECTORY_MISSING')\n")
+    retrieval_source = function_body(retrieval_source, 'initialize_database', '    validate_schema(path, connect)\n')
+    for name in ('build_lexical_index', 'build_dense_index'):
+        retrieval_source = function_body(retrieval_source, name,
+                                         "    raise ValueError('READONLY_INDEX_REBUILD_FORBIDDEN')\n")
+    ast.parse(source)
+    ast.parse(retrieval_source)
 
     # The knowledge index versions the raw catalog bytes. Its producer used CRLF.
     knowledge = root / "data/coaching_knowledge.jsonl"
@@ -33,7 +78,12 @@ def main(root):
     if hashlib.sha256(b"hobbytree-fts-v2.0" + data).hexdigest() != (
             "19a09c5517720a4baa8e0f33fb52bd2be4877457f7f7df10d0b39cc38e2483fe"):
         raise ValueError("Knowledge catalog differs from the released index")
+    module.write_text(source, encoding="utf-8")
+    retrieval.write_text(retrieval_source, encoding='utf-8')
     knowledge.write_bytes(data)
+    (root / 'gpu-index-adaptation.json').write_text(json.dumps(dict(sourceRevision=manifest['revision'],
+        before=before, after={name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in inputs},
+        readonlyIndex=True, sessionSourceUnchanged=True), sort_keys=True), encoding='utf-8')
 
 
 if __name__ == "__main__":

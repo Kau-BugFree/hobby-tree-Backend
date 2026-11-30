@@ -1,6 +1,7 @@
 """Strict, offline contracts for a single API image release (no secrets)."""
 import hashlib
 import json
+import math
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -39,15 +40,32 @@ def validate_manifest(m):
     return m
 
 
+def iso_time(value):
+    require(isinstance(value, str), "SCAN_TIME_FORMAT")
+    try:
+        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError("SCAN_TIME_FORMAT") from None
+    require(result.utcoffset() is not None, "SCAN_TIMEZONE")
+    return result
+
+
+def scan_time(value):
+    """ECR CLI supports ISO timestamps and numeric wire-format epoch seconds."""
+    if type(value) in (int, float):
+        try:
+            require(math.isfinite(value), "SCAN_TIME_FORMAT")
+            return datetime.fromtimestamp(value, timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            raise ValueError("SCAN_TIME_FORMAT") from None
+    return iso_time(value)
+
+
 def scan_gate(m, report, now=None):
     """All severities reviewed against this exact image; do not silently whitelist new findings."""
     validate_manifest(m)
     now = now or datetime.now(timezone.utc)
-    def date(value):
-        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        require(result.utcoffset() is not None, "SCAN_TIMEZONE")
-        return result
-    require(now < date(m["reviewExpiresAt"]) <= now + timedelta(days=7), "REVIEW_EXPIRED_OR_TOO_LONG")
+    require(now < iso_time(m["reviewExpiresAt"]) <= now + timedelta(days=7), "REVIEW_EXPIRED_OR_TOO_LONG")
     require(report.get("registryId") == REGISTRY.split(".")[0]
             and report.get("repositoryName") == "hobbytree/" + SERVICES[m["service"]]
             and report.get("imageId", {}).get("imageDigest") == m["image"].split("@")[1], "SCAN_IDENTITY")
@@ -56,7 +74,7 @@ def scan_gate(m, report, now=None):
     scan = report["imageScanFindings"]
     require("enhancedFindings" not in scan, "BASIC_SCAN_ONLY")
     for key in ("imageScanCompletedAt", "vulnerabilitySourceUpdatedAt"):
-        require(timedelta(0) <= now - date(scan[key]) <= timedelta(hours=24), "SCAN_STALE")
+        require(timedelta(0) <= now - scan_time(scan[key]) <= timedelta(hours=24), "SCAN_STALE")
     actual, counts = set(), {}
     for finding in scan["findings"]:
         attributes = finding["attributes"]
