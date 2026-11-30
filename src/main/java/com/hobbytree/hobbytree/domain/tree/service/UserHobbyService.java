@@ -1,5 +1,6 @@
 package com.hobbytree.hobbytree.domain.tree.service;
 
+import com.hobbytree.hobbytree.domain.activity.code.ActivityRecordErrorCode;
 import com.hobbytree.hobbytree.domain.activity.repository.ActivityRecordSnapshotRepository;
 import com.hobbytree.hobbytree.domain.auth.code.AuthErrorCode;
 import com.hobbytree.hobbytree.domain.auth.exception.AuthException;
@@ -32,6 +33,7 @@ import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
 import com.hobbytree.hobbytree.global.apiPayload.code.GeneralErrorCode;
 import com.hobbytree.hobbytree.global.exception.ProjectException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.Base64;
@@ -66,6 +68,7 @@ public class UserHobbyService {
   private final HobbyRepository hobbies;
   private final RecommendationRepository recommendations;
   private final RecommendationItemRepository recommendationItems;
+  private final Clock clock;
 
   /** Serializes slot changes with planting, then rechecks the committed account and tree. */
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -95,7 +98,8 @@ public class UserHobbyService {
             >= MAX_TREE_COUNT) throw new ProjectException(TreeErrorCode.NO_AVAILABLE_SLOT);
       }
       // PostgreSQL TIMESTAMPTZ precision is microseconds; return the same stored event time.
-      tree.changeStatus(requested, Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+      tree.changeStatus(
+          requested, clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
       userHobbies.flush();
     }
     // Hibernate reads V13's DB-generated value after flush. No-op requests keep the stored value.
@@ -239,7 +243,12 @@ public class UserHobbyService {
                 record -> {
                   if (record.getRecordFormat() == 2) {
                     var snapshot =
-                        activitySnapshots.snapshot(record.getActivityRecordId()).orElseThrow();
+                        activitySnapshots
+                            .snapshot(record.getActivityRecordId())
+                            .orElseThrow(
+                                () ->
+                                    new ProjectException(
+                                        ActivityRecordErrorCode.LEGACY_SNAPSHOT_REQUIRED));
                     return new CurrentActivityRecord(
                         record.getActivityRecordId(),
                         record.getActivity().getActivityId(),

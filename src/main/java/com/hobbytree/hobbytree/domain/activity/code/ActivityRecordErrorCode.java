@@ -20,7 +20,9 @@ public enum ActivityRecordErrorCode implements BaseErrorCode {
   OTHER_IN_PROGRESS(HttpStatus.CONFLICT, "RECORD409_1", "같은 나무에서 다른 활동을 진행 중"),
   LEGACY_SNAPSHOT_REQUIRED(HttpStatus.CONFLICT, "RECORD409_5", "과거 진행 기록의 시작 스냅샷 정비가 필요합니다."),
   DELETE_IN_PROGRESS(HttpStatus.CONFLICT, "RECORD409_6", "진행 중인 활동 기록은 먼저 종료해 주세요."),
-  DELETION_INCONSISTENT(HttpStatus.CONFLICT, "RECORD409_7", "활동 기록과 성장 정보 확인이 필요합니다.");
+  DELETION_INCONSISTENT(HttpStatus.CONFLICT, "RECORD409_7", "활동 기록과 성장 정보 확인이 필요합니다."),
+  GROWTH_LEDGER_INCONSISTENT(
+      HttpStatus.CONFLICT, "RECORD409_8", "성장 집계와 단계 기준이 일치하지 않아 복구가 필요합니다.");
 
   private final HttpStatus status;
   private final String code;

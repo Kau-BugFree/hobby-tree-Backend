@@ -23,6 +23,9 @@ import com.hobbytree.hobbytree.domain.user.entity.User;
 import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
 import com.hobbytree.hobbytree.global.exception.ProjectException;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
@@ -45,7 +48,8 @@ class PlantUserHobbyServiceTests {
           mock(ActivityRecordSnapshotRepository.class),
           hobbies,
           recommendations,
-          items);
+          items,
+          Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
   private final PlantUserHobbyRequest request = new PlantUserHobbyRequest(10L, null);
 
   @Test

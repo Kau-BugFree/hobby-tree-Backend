@@ -609,13 +609,17 @@ class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
     ready(f);
     jdbc.update("UPDATE user_hobbies SET current_stage_number=1 WHERE user_hobby_id=?", f.tree());
     var before = state(f);
-    assertThat(complete(f, body("COMPLETED", 2)).statusCode()).isEqualTo(500);
+    var response = complete(f, body("COMPLETED", 2));
+    assertThat(response.statusCode()).isEqualTo(409);
+    assertThat(code(response)).isEqualTo("RECORD409_8");
     assertThat(state(f)).isEqualTo(before);
     jdbc.update("UPDATE user_hobbies SET current_stage_number=0 WHERE user_hobby_id=?", f.tree());
     seedCredits(f, 1);
     jdbc.update("DELETE FROM activity_growth_contributions WHERE user_hobby_id=?", f.tree());
     before = state(f);
-    assertThat(complete(f, body("COMPLETED", 2)).statusCode()).isEqualTo(500);
+    response = complete(f, body("COMPLETED", 2));
+    assertThat(response.statusCode()).isEqualTo(409);
+    assertThat(code(response)).isEqualTo("RECORD409_8");
     assertThat(state(f)).isEqualTo(before);
   }
 
