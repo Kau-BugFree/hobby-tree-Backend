@@ -24,7 +24,7 @@ INSTALLED = Path('/opt/hobbytree-ai-release/runner.py')
 SCOPES = Path('/var/lib/hobbytree-ai-rehearsal')
 RUNNER_HASHES = {
     'runner.py': 'afe91bb9f0e287713af0764ed6485d2f6673423c5a79904443db4144318ebde3',
-    'contracts.py': 'bad5a847705a1cbe68237afcf6a6ecf525e78a8326e2f2ee089d2722d6956692',
+    'contracts.py': 'c8ea8afa4ce13bac208ae5db68d989acc0b8c4edd0dd087a71c547d5e74e89f2',
     'drain.py': '17438ffbdaf3f7f3f5790d5458e76b0d803979e5d022de197fc39ba046430a66',
 }
 
