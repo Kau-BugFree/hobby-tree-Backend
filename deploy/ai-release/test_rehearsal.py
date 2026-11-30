@@ -131,5 +131,21 @@ class TrialContracts(unittest.TestCase):
             scope.namespace_child(self.root, ['false'], os.readlink('/proc/self/ns/mnt'), -1)
 
 
+class InstalledRunnerPins(unittest.TestCase):
+    def test_current_reviewed_package_is_pinned_and_modified_bytes_fail(self):
+        source=Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for name in scope.RUNNER_HASHES:(root/name).write_bytes((source/name).read_bytes())
+            with patch.object(scope,'INSTALLED',root/'runner.py'),patch.object(scope,'trusted_file',side_effect=lambda p:Path(p)):
+                scope.verify_installed_runner()
+                for name in scope.RUNNER_HASHES:
+                    original=(root/name).read_bytes()
+                    (root/name).write_bytes(original+b'\n# unreviewed change\n')
+                    with self.subTest(name=name),self.assertRaisesRegex(ValueError,'INSTALLED_RUNNER_DRIFT'):
+                        scope.verify_installed_runner()
+                    (root/name).write_bytes(original)
+
+
 if __name__ == '__main__':
     unittest.main()
