@@ -44,6 +44,11 @@ def check_rendered_scope(root):
             rendered = json.loads(command(['docker','compose','--env-file',str(root/'env'),
                 '-p',project,'-f',str(path),'config','--format','json']))
             assert str(rendered['services']['coach']['mem_limit']) == '134217728'
+            # Some older CI renderers omit the false bind option. Restate it only
+            # in this generated fixture; host scope still requires explicit false.
+            for mount in rendered['services']['coach']['volumes']:
+                assert mount['bind'] in ({}, {'create_host_path': False}), mount['bind']
+                mount['bind'] = {'create_host_path': False}
             write_json(path, rendered)
             scope.validate_trial(root, manifest, recover=recover)
             if not recover:

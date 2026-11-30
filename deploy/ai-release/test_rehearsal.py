@@ -83,6 +83,12 @@ class TrialContracts(unittest.TestCase):
         self.compose['services']['coach']['volumes'][1]['read_only'] = False
         with self.assertRaisesRegex(ValueError, 'TRIAL_BIND'): self.check()
 
+    def test_host_bind_still_requires_explicit_no_path_creation(self):
+        for value in ({}, {'create_host_path': True}):
+            with self.subTest(value=value):
+                self.compose['services']['coach']['volumes'][0]['bind'] = value
+                with self.assertRaisesRegex(ValueError, 'TRIAL_BIND'): self.check()
+
     def test_protected_path_must_be_synthetic(self):
         self.policy['protectedFiles'] = {'/etc/hobbytree/ai.properties': 'x'}
         with self.assertRaisesRegex(ValueError, 'TRIAL_PATH_ESCAPE'): self.check()
