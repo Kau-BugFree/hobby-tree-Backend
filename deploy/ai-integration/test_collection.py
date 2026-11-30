@@ -100,6 +100,22 @@ class CollectionTests(unittest.TestCase):
             if kind=='endpoint-options':config['services']['item-worker']['networks']['provider-egress']={'ipv4_address':'10.99.0.10'}
             with self.subTest(kind=kind),self.assertRaises(AssertionError):verify(config,collection=True,provider_state_dir=self.state)
 
+    def test_default_bridge_omission_is_accepted_without_mutating_render(self):
+        for definition in ({}, {'name':'hobbytree-items_provider-egress','ipam':{}}, {'driver':'bridge'}):
+            config=copy.deepcopy(self.config)
+            config['networks']['provider-egress']=definition
+            before=copy.deepcopy(config)
+            with self.subTest(definition=definition):
+                verify(config,collection=True,provider_state_dir=self.state)
+                self.assertEqual(config,before)
+
+    def test_default_bridge_does_not_accept_invalid_explicit_values(self):
+        for value in (None,'','Bridge',False,'host','overlay'):
+            config=copy.deepcopy(self.config)
+            config['networks']['provider-egress']['driver']=value
+            with self.subTest(value=value),self.assertRaises(AssertionError):
+                verify(config,collection=True,provider_state_dir=self.state)
+
     def test_rate_limit_is_exact_six_and_worker_only(self):
         for value in ('','0','5','7','06','6.0',6,True,None):
             config=copy.deepcopy(self.config)

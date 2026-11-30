@@ -30,7 +30,8 @@ def verify(config, *, collection=False, provider_state_dir=None):
         egress=config['networks']['provider-egress']
         assert set(egress) <= {'name','driver','internal','external','ipam'}
         assert egress.get('ipam',{}) == {}
-        assert egress['driver']=='bridge'
+        # Existing Compose sources may omit the default bridge driver entirely.
+        assert egress.get('driver','bridge')=='bridge'
         assert not egress.get('internal',False) and not egress.get('external',False)
     for name, service in services.items():
         assert re.fullmatch(r'[a-z0-9./_-]+@sha256:[0-9a-f]{64}', service['image'])

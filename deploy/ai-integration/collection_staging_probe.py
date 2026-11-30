@@ -36,6 +36,20 @@ def main():
         assert failed.returncode!=0,'Missing state directory variable accepted'
         env['ITEM_PROVIDER_STATE_DIR']=str(state)
         config=json.loads(subprocess.check_output(command,env=env))
+        # Reproduce the existing host source with its implicit default bridge.
+        legacy=root/'legacy-overlay.json'
+        legacy.write_text(json.dumps({'services':{'item-api':{'environment':{'ADPICK_STORAGE_APPROVED':'true'}},
+            'item-worker':{'restart':'unless-stopped','environment':{'ADPICK_STORAGE_APPROVED':'true','ADPICK_FILTERING_APPROVED':'true',
+                'ADPICK_RATE_LIMIT_PER_MINUTE':'6','STATE_DB_PATH':'/var/lib/item-provider-state/provider-state.sqlite3'},
+                'volumes':[{'type':'bind','source':str(state),'target':'/var/lib/item-provider-state',
+                            'bind':{'create_host_path':False}}],
+                'networks':['catalog','provider-egress']}},'networks':{'provider-egress':{}}}))
+        previous=json.loads(subprocess.check_output(base+['-f',str(legacy),'config','--format','json'],env=env))
+        assert 'driver' not in previous['networks']['provider-egress']
+        verify(previous,collection=True,provider_state_dir=str(state))
+        normalized=json.loads(json.dumps(previous))
+        normalized['networks']['provider-egress']['driver']='bridge'
+        assert contracts.compose_contract(normalized,'item-api')==contracts.compose_contract(config,'item-api')
         candidate=stage(config,text,str(state),'/opt/item-reviewed',root/'staged')
         # Exercise the real render method; host trust/ownership installation is outside this local probe.
         host=object.__new__(DockerHost)
