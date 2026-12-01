@@ -14,9 +14,15 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 // user_locations/location_consents both cascade from users (ON DELETE CASCADE), so the base
@@ -25,6 +31,7 @@ import tools.jackson.databind.JsonNode;
 @EnabledIfEnvironmentVariable(named = "AUTH_INTEGRATION_TEST", matches = "true")
 class UserLocationIntegrationTests extends IntegrationTestSupport {
   @MockitoBean private KakaoCoordinateRegionResolver kakaoResolver;
+  @Autowired private PlatformTransactionManager transactionManager;
 
   String activeToken() throws Exception {
     var signedIn = result(login());
@@ -190,6 +197,45 @@ class UserLocationIntegrationTests extends IntegrationTestSupport {
       assertThat(mapper.readTree(response.body()).path("code").asText())
           .as(body)
           .isEqualTo("LOCATION400_2");
+    }
+  }
+
+  // #371: the Kakao call must never run while holding the user's row lock or a DB
+  // connection - a slow/hung call would otherwise block every other request touching this
+  // user's row for as long as Kakao takes.
+  @Test
+  void doesNotHoldTheUserRowLockWhileWaitingForKakao() throws Exception {
+    String token = activeToken();
+    long userId = currentUserId();
+    consent(userId, true, "1.1");
+    var kakaoStarted = new CountDownLatch(1);
+    var releaseKakao = new CountDownLatch(1);
+    when(kakaoResolver.resolveSigunguRegionId(37.57, 126.97))
+        .thenAnswer(
+            invocation -> {
+              kakaoStarted.countDown();
+              assertThat(releaseKakao.await(5, TimeUnit.SECONDS)).isTrue();
+              return 11680L;
+            });
+
+    try (var executor = Executors.newFixedThreadPool(1)) {
+      var future = executor.submit(() -> putLocation(token, deviceBody(37.57, 126.97, "1.1")));
+      assertThat(kakaoStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+      // While the Kakao call above is still in flight, a separate lock on the same user row
+      // must not be blocked by it.
+      long startNanos = System.nanoTime();
+      new TransactionTemplate(transactionManager)
+          .executeWithoutResult(
+              status ->
+                  jdbc.queryForObject(
+                      "SELECT user_id FROM users WHERE user_id=? FOR UPDATE", Long.class, userId));
+      long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000;
+      assertThat(elapsedMs).isLessThan(1000);
+
+      releaseKakao.countDown();
+      var response = future.get(5, TimeUnit.SECONDS);
+      assertThat(response.statusCode()).isEqualTo(200);
     }
   }
 

@@ -21,12 +21,11 @@ import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
 import com.hobbytree.hobbytree.global.exception.ProjectException;
 import com.hobbytree.hobbytree.global.ratelimit.RateLimiter;
 import java.time.Duration;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-@RequiredArgsConstructor
 public class UserLocationService {
   private static final String RATE_BUCKET = "location-kakao-resolve";
   private static final int RATE_LIMIT = 10;
@@ -38,17 +37,49 @@ public class UserLocationService {
   private final LocationConsentRepository consents;
   private final KakaoCoordinateRegionResolver kakaoResolver;
   private final RateLimiter rateLimiter;
+  private final TransactionTemplate transactions;
 
-  @Transactional
+  public UserLocationService(
+      UserRepository users,
+      UserLocationRepository userLocations,
+      RegionRepository regions,
+      LocationConsentRepository consents,
+      KakaoCoordinateRegionResolver kakaoResolver,
+      RateLimiter rateLimiter,
+      PlatformTransactionManager transactionManager) {
+    this.users = users;
+    this.userLocations = userLocations;
+    this.regions = regions;
+    this.consents = consents;
+    this.kakaoResolver = kakaoResolver;
+    this.rateLimiter = rateLimiter;
+    this.transactions = new TransactionTemplate(transactionManager);
+  }
+
+  // No method-level @Transactional: resolveDeviceRegionId() below may call the real Kakao
+  // API, which must never run while holding the user's row lock or a DB connection - a slow
+  // or hung call would otherwise block every other request touching this user's row for as
+  // long as Kakao takes. Each DB-bound step instead opens its own short transaction via
+  // `transactions`, the same split AiRecommendationService.create() uses around its own
+  // external call.
   public SetLocationResponse set(Long userId, SetLocationRequest request) {
-    // Serialize same-user requests, including the first one with no row yet.
-    User user = lockActiveUser(userId);
-    LocationSource source = parseSource(request.source());
+    // Fails fast on a bad account before even attempting the (possibly rate-limited) Kakao
+    // call; re-locked fresh in persist() below right before the actual write.
+    transactions.executeWithoutResult(status -> lockActiveUser(userId));
 
+    LocationSource source = parseSource(request.source());
     Long regionId =
         source == LocationSource.MANUAL
             ? resolveManualRegionId(request)
             : resolveDeviceRegionId(userId, request);
+
+    return transactions.execute(status -> persist(userId, source, regionId));
+  }
+
+  // Serializes same-user requests, including the first one with no row yet - the lock is
+  // acquired here, inside this short transaction, never across the Kakao call above.
+  private SetLocationResponse persist(Long userId, LocationSource source, Long regionId) {
+    User user = lockActiveUser(userId);
 
     Region region =
         regions
