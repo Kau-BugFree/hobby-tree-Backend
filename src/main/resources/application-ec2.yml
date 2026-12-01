@@ -15,7 +15,12 @@ spring:
         format_sql: false
   datasource:
     hikari:
-      maximum-pool-size: 5
+      # 5 was too small: concurrent requests alone can approach it, and background
+      # schedulers (account anonymization, profile image cleanup) borrow from the same
+      # pool. Tomcat allows up to 50 concurrent request threads (see server.tomcat.threads
+      # below), so this still leaves most requests briefly waiting rather than every
+      # connection being held continuously (#378).
+      maximum-pool-size: 10
       minimum-idle: 1
       connection-timeout: 10000
       validation-timeout: 3000
@@ -50,6 +55,16 @@ cors:
   # Enable the exact Expo Web development origin.
   expo-web:
     enabled: true
+
+# The full API schema and Swagger's "Execute" button have no business being reachable by
+# the public internet in production (#378) - PublicEndpoints.java's unauthenticated entries
+# for these paths exist for local/dev use only; disabling springdoc itself here makes that
+# moot in this profile regardless.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 
 # Suppress the unused generated development password; health access is explicit in SecurityConfig.
 logging:

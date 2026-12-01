@@ -106,4 +106,11 @@ public interface IdempotencyKeyRepository extends JpaRepository<IdempotencyKey, 
               + " :ownershipToken",
       nativeQuery = true)
   int releaseIfOwned(@Param("id") Long id, @Param("ownershipToken") String ownershipToken);
+
+  // #378: nothing else ever deletes a row here, regardless of status - a COMPLETED row this
+  // old has no client left that could still replay against it, and a PENDING row this old was
+  // already reclaimable (PENDING_LEASE is minutes, not days) and nobody ever did.
+  @Modifying
+  @Query(value = "DELETE FROM idempotency_keys WHERE created_at < :cutoff", nativeQuery = true)
+  int deleteByCreatedAtBefore(@Param("cutoff") Instant cutoff);
 }
