@@ -27,7 +27,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 
 @EnabledIfEnvironmentVariable(named = "AUTH_INTEGRATION_TEST", matches = "true")
-@TestPropertySource(properties = "spring.jpa.open-in-view=false")
+// openApiPreservesIntegerQueryTypesAndLimits() below needs /v3/api-docs itself, regardless of
+// whether the active profile (e.g. ec2, since #378) disables it for real deployments.
+@TestPropertySource(
+    properties = {"spring.jpa.open-in-view=false", "springdoc.api-docs.enabled=true"})
 class SavedActivityListIntegrationTests extends IntegrationTestSupport {
   @MockitoSpyBean private SavedActivityCursor cursors;
   private static final Instant AT = Instant.parse("2026-11-19T00:00:00.123456Z");
