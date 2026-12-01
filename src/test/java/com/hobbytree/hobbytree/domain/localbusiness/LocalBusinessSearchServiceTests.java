@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.hobbytree.hobbytree.domain.localbusiness.client.NaverLocalSearchClient;
 import com.hobbytree.hobbytree.domain.localbusiness.client.NaverLocalSearchClient.NaverLocalItem;
+import com.hobbytree.hobbytree.domain.localbusiness.service.LocalBusinessSearchCache;
 import com.hobbytree.hobbytree.domain.localbusiness.service.LocalBusinessSearchService;
 import com.hobbytree.hobbytree.global.exception.ProjectException;
 import java.util.List;
@@ -14,9 +15,10 @@ import org.junit.jupiter.api.Test;
 
 class LocalBusinessSearchServiceTests {
   NaverLocalSearchClient client = mock(NaverLocalSearchClient.class);
+  LocalBusinessSearchCache cache = mock(LocalBusinessSearchCache.class);
   LocalBusinessSearchService service =
       new LocalBusinessSearchService(
-          client, mock(com.hobbytree.hobbytree.global.ratelimit.RateLimiter.class));
+          client, mock(com.hobbytree.hobbytree.global.ratelimit.RateLimiter.class), cache);
 
   @BeforeEach
   void setup() {
