@@ -23,3 +23,7 @@ jobs:
       - run: bash deploy/next-activity/build.sh ai-source hobbytree/next-activity:ci
       - name: Verify the pinned upstream contract (1–6) in isolation
         run: bash deploy/next-activity/test.sh hobbytree/next-activity:ci --upstream-one-based
+      - name: Check installation inputs and rehearse first installation with Compose
+        run: |
+          python3 deploy/next-activity/test_install.py
+          python3 deploy/next-activity/rehearse.py hobbytree/next-activity:ci
