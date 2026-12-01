@@ -194,8 +194,11 @@ class LocalBusinessIntegrationTests extends IntegrationTestSupport {
     when(naverClient.search(anyString())).thenReturn(List.of(concurrentItem));
 
     var signedIn = result(login());
-    createdUsers.add(signedIn.path("userId").asLong());
+    long userId = signedIn.path("userId").asLong();
+    createdUsers.add(userId);
     String access = signedIn.path("accessToken").asText();
+    // select() now requires an active account, like every other mutating endpoint.
+    jdbc.update("UPDATE users SET account_status='ACTIVE' WHERE user_id=?", userId);
     // select() now checks the business against this user's own recent search results.
     assertThat(search(access, "강남구", "COOKING").statusCode()).isEqualTo(200);
 
@@ -246,8 +249,11 @@ class LocalBusinessIntegrationTests extends IntegrationTestSupport {
         new NaverLocalItem("동시 선택 테스트", null, "설명", null, null, null, "555", "666");
     when(naverClient.search(anyString())).thenReturn(List.of(reuseItem));
     var signedIn = result(login());
-    createdUsers.add(signedIn.path("userId").asLong());
+    long userId = signedIn.path("userId").asLong();
+    createdUsers.add(userId);
     String access = signedIn.path("accessToken").asText();
+    // select() now requires an active account, like every other mutating endpoint.
+    jdbc.update("UPDATE users SET account_status='ACTIVE' WHERE user_id=?", userId);
     // select() now checks the business against this user's own recent search results.
     assertThat(search(access, "강남구", "COOKING").statusCode()).isEqualTo(200);
     Map<String, Object> body =
