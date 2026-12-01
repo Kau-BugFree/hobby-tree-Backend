@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.hobbytree.hobbytree.domain.coach.client.*;
 import com.hobbytree.hobbytree.domain.coach.code.CoachErrorCode;
+import com.hobbytree.hobbytree.domain.coach.repository.CoachMessageRepository;
 import com.hobbytree.hobbytree.domain.coach.service.CoachService;
 import com.hobbytree.hobbytree.domain.idempotency.service.IdempotencyKeyService;
 import com.hobbytree.hobbytree.global.exception.ProjectException;
@@ -35,6 +36,7 @@ import tools.jackson.databind.JsonNode;
 class CoachIntegrationTests extends IntegrationTestSupport {
   @MockitoBean CoachAiClient ai;
   @MockitoSpyBean IdempotencyKeyService keys;
+  @MockitoSpyBean CoachMessageRepository messages;
   @Autowired CoachService service;
   private Long createdCookingHobby;
 
@@ -209,6 +211,18 @@ class CoachIntegrationTests extends IntegrationTestSupport {
   }
 
   @Test
+  void acceptsMessageAtTwoThousandCodePointsEvenWhenEmojiDoubleTheUtf16Length() throws Exception {
+    long userId = activeUser();
+    // "😀" is a surrogate pair: String.length() counts it as 2, so 2000 of them would wrongly
+    // read as UTF-16 length 4000 and be rejected by a length()-based check, even though the
+    // actual code point count is exactly 2000 - the maximum allowed.
+    String longEmojiMessage = "😀".repeat(2000);
+    var response =
+        chat(token(userId), UUID.randomUUID().toString(), body(null, longEmojiMessage, null));
+    assertThat(response.statusCode()).isEqualTo(200);
+  }
+
+  @Test
   void requiresTheIdempotencyKeyHeader() throws Exception {
     long userId = activeUser();
     var request =
@@ -290,6 +304,25 @@ class CoachIntegrationTests extends IntegrationTestSupport {
     assertThat(result.path("items").get(1).path("conversationId").asLong())
         .isEqualTo(older.path("conversationId").asLong());
     assertThat(result.path("hasNext").asBoolean()).isFalse();
+  }
+
+  @Test
+  void listsConversationsPreviewInOneQueryInsteadOfOnePerConversation() throws Exception {
+    long userId = activeUser();
+    var now = Instant.now();
+    seedConversationAt(userId, now.minusSeconds(3));
+    seedConversationAt(userId, now.minusSeconds(2));
+    seedConversationAt(userId, now.minusSeconds(1));
+    clearInvocations(messages);
+
+    var result = result(conversationsList(token(userId), null, null));
+
+    assertThat(result.path("items")).hasSize(3);
+    result
+        .path("items")
+        .forEach(item -> assertThat(item.path("lastMessagePreview").asText()).isEqualTo("fixture"));
+    verify(messages, never()).findTopByConversation_ConversationIdOrderByMessageIdDesc(anyLong());
+    verify(messages, times(1)).findLatestByConversationIds(anyList());
   }
 
   @Test

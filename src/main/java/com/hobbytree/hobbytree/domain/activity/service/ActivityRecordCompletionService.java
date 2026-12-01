@@ -94,7 +94,7 @@ public class ActivityRecordCompletionService {
             || perStage <= 0
             || previous != Math.min(UserHobby.MAX_STAGE_NUMBER, before.total() / perStage)
             || before.currentStage() != before.total() - (long) previous * perStage))
-      throw new IllegalStateException("Growth ledger or stage baseline requires explicit repair");
+      throw new ProjectException(ActivityRecordErrorCode.GROWTH_LEDGER_INCONSISTENT);
     boolean applied = completed && !records.hasContribution(treeId, record.activityId());
     var finished =
         records

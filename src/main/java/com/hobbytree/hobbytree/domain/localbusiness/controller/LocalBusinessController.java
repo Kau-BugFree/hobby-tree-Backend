@@ -43,9 +43,12 @@ public class LocalBusinessController {
 
   @PostMapping("/select")
   public ResponseEntity<ApiResponse<SelectLocalBusinessResponse>> select(
+      @AuthenticationPrincipal Long userId,
       @Valid @RequestBody SelectLocalBusinessRequest request) {
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
-        .body(ApiResponse.onSuccess(LocalBusinessSuccessCode.SELECT, selection.select(request)));
+        .body(
+            ApiResponse.onSuccess(
+                LocalBusinessSuccessCode.SELECT, selection.select(userId, request)));
   }
 }

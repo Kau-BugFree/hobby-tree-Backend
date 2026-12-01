@@ -30,15 +30,16 @@ import com.hobbytree.hobbytree.global.exception.ProjectException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 // API-39 keeps the record, unique growth credit, tree stage and reservation in one transaction.
-// Provider verification remains unavailable; adding the ledger does not bypass that boundary.
+// #369: there is no real provider to verify attendance against (the whole booking flow is a
+// frontend mock), so attendanceToken is a self-reported confirmation, not a provider callback.
 @Service
-@RequiredArgsConstructor
 public class ExperienceAttendanceService {
   private static final String ENDPOINT =
       "POST /api/v1/experience-reservations/{reservationId}/attendance";
@@ -51,14 +52,40 @@ public class ExperienceAttendanceService {
   private final IdempotencyKeyService idempotencyKeys;
   private final Clock clock;
   private final ObjectMapper objectMapper;
+  private final TransactionTemplate transactions;
 
-  @Transactional
+  public ExperienceAttendanceService(
+      UserRepository users,
+      ExperienceReservationRepository reservations,
+      UserHobbyRepository userHobbies,
+      ActivityRecordRepository activityRecords,
+      ActivityGrowthContributionRepository growthContributions,
+      IdempotencyKeyService idempotencyKeys,
+      Clock clock,
+      ObjectMapper objectMapper,
+      PlatformTransactionManager transactionManager) {
+    this.users = users;
+    this.reservations = reservations;
+    this.userHobbies = userHobbies;
+    this.activityRecords = activityRecords;
+    this.growthContributions = growthContributions;
+    this.idempotencyKeys = idempotencyKeys;
+    this.clock = clock;
+    this.objectMapper = objectMapper;
+    this.transactions = new TransactionTemplate(transactionManager);
+  }
+
+  // No method-level @Transactional here: claim() below always commits immediately
+  // (REQUIRES_NEW) even when called from an already-open transaction, which would hold two
+  // connections at once. Each DB-bound step instead opens its own short transaction via
+  // `transactions`, the same split AiRecommendationService.create() uses around its own
+  // claim() call.
   public ConfirmAttendanceResponse confirm(
       Long userId, Long reservationId, String idempotencyKey, ConfirmAttendanceRequest request) {
     if (idempotencyKey == null || idempotencyKey.isBlank())
       throw new ProjectException(GeneralErrorCode.COMMON_BAD_REQUEST);
 
-    requireActiveLocked(userId);
+    transactions.executeWithoutResult(status -> requireActiveLocked(userId));
 
     if (request.userHobbyId() == null
         || request.attendanceToken() == null
@@ -87,13 +114,16 @@ public class ExperienceAttendanceService {
     }
 
     try {
-      ConfirmAttendanceResponse response = buildAttendance(userId, reservationId, request);
-      idempotencyKeys.complete(
-          claim.idempotencyKeyId(),
-          claim.ownershipToken(),
-          200,
-          objectMapper.writeValueAsString(response));
-      return response;
+      return transactions.execute(
+          status -> {
+            ConfirmAttendanceResponse response = buildAttendance(userId, reservationId, request);
+            idempotencyKeys.complete(
+                claim.idempotencyKeyId(),
+                claim.ownershipToken(),
+                200,
+                objectMapper.writeValueAsString(response));
+            return response;
+          });
     } catch (RuntimeException e) {
       idempotencyKeys.release(claim.idempotencyKeyId(), claim.ownershipToken());
       throw e;
@@ -123,15 +153,11 @@ public class ExperienceAttendanceService {
     return applyAttendance(userId, reservationId, request.userHobbyId());
   }
 
-  // No real provider signs or confirms attendance tokens anywhere in the current API set (API.md
-  // 비고: "현재 49개에는 제공자 콜백 API가 없다", the same gap ExperienceReservationService's
-  // own class comment documents for CONFIRMED). A client-supplied token alone is never trusted
-  // as verified ("단순 클라이언트 attended:true는 허용하지 않음"), so this always reports the
-  // integration as unavailable - isolated into its own method so only this needs to change once
-  // a real provider verification/callback exists.
-  private void verifyAttendanceToken(String attendanceToken) {
-    throw new ProjectException(AttendanceErrorCode.VERIFICATION_UNAVAILABLE);
-  }
+  // #369: there is no real provider to sign or confirm attendance tokens - the whole booking
+  // flow is a frontend mock, not a real external integration. attendanceToken is therefore a
+  // self-reported confirmation: confirm() already rejects a null/blank token before reaching
+  // here, so there is nothing further to verify against a provider that doesn't exist.
+  private void verifyAttendanceToken(String attendanceToken) {}
 
   // Public (not just called from confirm() above) so tests can reach it directly: through
   // confirm() it's only reachable once verifyAttendanceToken above can actually succeed, which

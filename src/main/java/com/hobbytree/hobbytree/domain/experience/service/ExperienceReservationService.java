@@ -36,20 +36,18 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-// API-37: this only records that a member was redirected to (or submitted a reference from)
-// an external booking flow - it never confirms a reservation itself. No provider callback
-// exists anywhere in the current API set (API.md's own 비고: "현재 49개에는 제공자 콜백
-// API가 없다"), so nothing in this codebase ever promotes PENDING_VERIFICATION to CONFIRMED;
-// that remains a future, separate mechanism.
+// API-37: there is no real external booking provider (#369) - the "redirect" is a frontend
+// mock, not an actual handoff to a provider that could later call back and verify anything.
+// Reservations are therefore CONFIRMED immediately; REQUESTED/REDIRECTED/PENDING_VERIFICATION
+// are preserved only for historical rows created before this decision.
 @Service
-@RequiredArgsConstructor
 public class ExperienceReservationService {
   private static final String ENDPOINT = "POST /api/v1/experiences/{experienceId}/reservations";
   private static final int MAX_EXTERNAL_REFERENCE_LENGTH = 100;
@@ -70,17 +68,40 @@ public class ExperienceReservationService {
   private final IdempotencyKeyService idempotencyKeys;
   private final Clock clock;
   private final ObjectMapper objectMapper;
+  private final TransactionTemplate transactions;
 
-  @Transactional
+  public ExperienceReservationService(
+      UserRepository users,
+      ExperienceRepository experiences,
+      ExperienceSessionRepository sessions,
+      UserHobbyRepository userHobbies,
+      ExperienceReservationRepository reservations,
+      IdempotencyKeyService idempotencyKeys,
+      Clock clock,
+      ObjectMapper objectMapper,
+      PlatformTransactionManager transactionManager) {
+    this.users = users;
+    this.experiences = experiences;
+    this.sessions = sessions;
+    this.userHobbies = userHobbies;
+    this.reservations = reservations;
+    this.idempotencyKeys = idempotencyKeys;
+    this.clock = clock;
+    this.objectMapper = objectMapper;
+    this.transactions = new TransactionTemplate(transactionManager);
+  }
+
+  // No method-level @Transactional here: claim() below always commits immediately
+  // (REQUIRES_NEW) even when called from an already-open transaction, which would hold two
+  // connections at once. Each DB-bound step instead opens its own short transaction via
+  // `transactions`, the same split AiRecommendationService.create() uses around its own
+  // claim() call.
   public CreateReservationResponse create(
       Long userId, Long experienceId, String idempotencyKey, CreateReservationRequest request) {
     if (idempotencyKey == null || idempotencyKey.isBlank())
       throw new ProjectException(GeneralErrorCode.COMMON_BAD_REQUEST);
 
-    User user =
-        users.findById(userId).orElseThrow(() -> new AuthException(AuthErrorCode.ACCESS_TOKEN));
-    if (user.getAccountStatus() == AccountStatus.PENDING_ONBOARDING)
-      throw new AuthException(AuthErrorCode.ONBOARDING_INCOMPLETE);
+    transactions.executeWithoutResult(status -> requireOnboardedUser(userId));
 
     if (request.sessionId() == null)
       throw new ProjectException(GeneralErrorCode.COMMON_BAD_REQUEST);
@@ -105,17 +126,30 @@ public class ExperienceReservationService {
     }
 
     try {
-      CreateReservationResponse response = buildReservation(user, experienceId, request);
-      idempotencyKeys.complete(
-          claim.idempotencyKeyId(),
-          claim.ownershipToken(),
-          201,
-          objectMapper.writeValueAsString(response));
-      return response;
+      return transactions.execute(
+          status -> {
+            CreateReservationResponse response = buildReservation(userId, experienceId, request);
+            idempotencyKeys.complete(
+                claim.idempotencyKeyId(),
+                claim.ownershipToken(),
+                201,
+                objectMapper.writeValueAsString(response));
+            return response;
+          });
     } catch (RuntimeException e) {
       idempotencyKeys.release(claim.idempotencyKeyId(), claim.ownershipToken());
       throw e;
     }
+  }
+
+  // Re-checked fresh inside whichever transaction actually uses it below - an entity fetched
+  // in one transaction cannot be reused once that transaction (and its session) closes.
+  private User requireOnboardedUser(Long userId) {
+    User user =
+        users.findById(userId).orElseThrow(() -> new AuthException(AuthErrorCode.ACCESS_TOKEN));
+    if (user.getAccountStatus() == AccountStatus.PENDING_ONBOARDING)
+      throw new AuthException(AuthErrorCode.ONBOARDING_INCOMPLETE);
+    return user;
   }
 
   // API-38: 내 예약 목록.
@@ -178,10 +212,10 @@ public class ExperienceReservationService {
     return status == ReservationStatus.ATTENDED ? COMPLETED_WIRE_STATUS : status.name();
   }
 
-  // CONFIRMED/ATTENDED can only be reached once a provider has actually verified the
-  // reservation (API-39 only promotes a CONFIRMED row - see its own 로직 설명 step 1), so both
-  // read as VERIFIED. CANCELLED collapses to NONE regardless of what it was before
-  // cancelling - no prior-state history is kept, and verification is moot once cancelled.
+  // CONFIRMED/ATTENDED both read as VERIFIED - reservations are CONFIRMED immediately at
+  // creation (#369: no real provider ever existed to verify against). CANCELLED collapses to
+  // NONE regardless of what it was before cancelling - no prior-state history is kept, and
+  // verification is moot once cancelled.
   private String toVerificationStatus(ReservationStatus status) {
     return switch (status) {
       case CONFIRMED, ATTENDED -> "VERIFIED";
@@ -233,7 +267,8 @@ public class ExperienceReservationService {
   private record Cursor(Instant bookedAt, Long id) {}
 
   private CreateReservationResponse buildReservation(
-      User user, Long experienceId, CreateReservationRequest request) {
+      Long userId, Long experienceId, CreateReservationRequest request) {
+    User user = requireOnboardedUser(userId);
     // Same visibility rule as API-36's detail - DRAFT/CANCELLED/EXTERNAL never shown.
     Experience experience =
         experiences
@@ -296,17 +331,13 @@ public class ExperienceReservationService {
       throw new ProjectException(ReservationErrorCode.NOT_BOOKABLE);
     }
 
-    String verificationStatus =
-        reservation.getReservationStatus() == ReservationStatus.PENDING_VERIFICATION
-            ? "PENDING"
-            : "NONE";
     return new CreateReservationResponse(
         reservation.getReservationId(),
         experienceId,
         session.getSessionId(),
         userHobbyId,
         reservation.getReservationStatus().name(),
-        verificationStatus,
+        toVerificationStatus(reservation.getReservationStatus()),
         reservation.getExternalBookingRef(),
         experience.getExternalUrl(),
         reservation.getBookedAt());

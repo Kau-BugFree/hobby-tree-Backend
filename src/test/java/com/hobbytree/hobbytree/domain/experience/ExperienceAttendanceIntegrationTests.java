@@ -139,9 +139,10 @@ class ExperienceAttendanceIntegrationTests extends IntegrationTestSupport {
     }
   }
 
+  // #369: attendanceToken is a self-reported confirmation (there is no real provider to wait
+  // for), so a CONFIRMED reservation with a non-blank token now succeeds over HTTP.
   @Test
-  void aConfirmedReservationAlwaysFailsVerificationSinceNoProviderIntegrationExists()
-      throws Exception {
+  void confirmsAttendanceOverHttpForASelfReportedToken() throws Exception {
     String token = activeToken();
     long userId = currentUserId();
     long hobbyId = hobby();
@@ -156,9 +157,17 @@ class ExperienceAttendanceIntegrationTests extends IntegrationTestSupport {
             UUID.randomUUID().toString(),
             reservationId,
             attendanceBody(userHobbyId, "any-token"));
-    assertThat(response.statusCode()).isEqualTo(503);
+    assertThat(response.statusCode()).isEqualTo(200);
 
-    assertThat(code(response)).isEqualTo("ATTENDANCE503_1");
+    var result = result(response);
+    assertThat(result.path("attended").asBoolean()).isTrue();
+    assertThat(result.path("activityId").asLong()).isEqualTo(activityId);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT reservation_status FROM experience_reservations WHERE reservation_id=?",
+                String.class,
+                reservationId))
+        .isEqualTo("ATTENDED");
   }
 
   @Test
@@ -241,10 +250,10 @@ class ExperienceAttendanceIntegrationTests extends IntegrationTestSupport {
         .isEqualTo("ATTENDANCE409_1");
   }
 
-  // --- Service-level: business rules behind the always-failing token check ---------
-  // applyAttendance is public specifically so these can call it directly, the same way
-  // IdempotencyKeyServiceIntegrationTests exercises IdempotencyKeyService's own methods -
-  // verifyAttendanceToken always throwing is what makes this the only way to reach them today.
+  // --- Service-level: growth/ledger business rules, exercised directly ---------
+  // applyAttendance is public specifically so these can call it directly without the
+  // idempotency/claim machinery around it, the same way IdempotencyKeyServiceIntegrationTests
+  // exercises IdempotencyKeyService's own methods.
 
   @Test
   void creditsANewActivityRecordAndAdvancesTheStageOnceTheThresholdIsMet() throws Exception {

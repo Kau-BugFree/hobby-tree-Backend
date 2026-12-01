@@ -954,8 +954,8 @@ class ExperienceIntegrationTests extends IntegrationTestSupport {
     assertThat(result.path("experienceId").asLong()).isEqualTo(experienceId);
     assertThat(result.path("sessionId").asLong()).isEqualTo(sessionId);
     assertThat(result.path("userHobbyId").asLong()).isEqualTo(userHobbyId);
-    assertThat(result.path("status").asText()).isEqualTo("PENDING_VERIFICATION");
-    assertThat(result.path("verificationStatus").asText()).isEqualTo("PENDING");
+    assertThat(result.path("status").asText()).isEqualTo("CONFIRMED");
+    assertThat(result.path("verificationStatus").asText()).isEqualTo("VERIFIED");
     assertThat(result.path("externalReservationId").asText()).isEqualTo("PARTNER-20261107-1234");
     assertThat(result.path("bookingUrl").asText())
         .isEqualTo("https://partner.example.com/classes/601");
@@ -1026,7 +1026,7 @@ class ExperienceIntegrationTests extends IntegrationTestSupport {
   }
 
   @Test
-  void createsReservationWithoutExternalReferenceAsRedirected() throws Exception {
+  void createsReservationWithoutExternalReferenceAsConfirmed() throws Exception {
     String token = activeToken();
     long experienceId =
         detailExperience(null, null, null, null, null, null, null, "[]", null, null, null);
@@ -1046,8 +1046,8 @@ class ExperienceIntegrationTests extends IntegrationTestSupport {
             reservationBody(sessionId, null, null));
     assertThat(response.statusCode()).isEqualTo(201);
     var result = result(response);
-    assertThat(result.path("status").asText()).isEqualTo("REDIRECTED");
-    assertThat(result.path("verificationStatus").asText()).isEqualTo("NONE");
+    assertThat(result.path("status").asText()).isEqualTo("CONFIRMED");
+    assertThat(result.path("verificationStatus").asText()).isEqualTo("VERIFIED");
     assertThat(result.path("userHobbyId").isNull()).isTrue();
     assertThat(result.path("externalReservationId").isNull()).isTrue();
   }
@@ -1464,8 +1464,8 @@ class ExperienceIntegrationTests extends IntegrationTestSupport {
     assertThat(item.path("sessionId").asLong()).isEqualTo(sessionId);
     assertThat(item.path("startsAt").asText()).isEqualTo(startsAt.toString());
     assertThat(item.path("userHobbyId").asLong()).isEqualTo(userHobbyId);
-    assertThat(item.path("status").asText()).isEqualTo("PENDING_VERIFICATION");
-    assertThat(item.path("verificationStatus").asText()).isEqualTo("PENDING");
+    assertThat(item.path("status").asText()).isEqualTo("CONFIRMED");
+    assertThat(item.path("verificationStatus").asText()).isEqualTo("VERIFIED");
     assertThat(item.path("attended").asBoolean()).isFalse();
     assertThat(item.path("bookingUrl").asText())
         .isEqualTo("https://partner.example.com/classes/601");

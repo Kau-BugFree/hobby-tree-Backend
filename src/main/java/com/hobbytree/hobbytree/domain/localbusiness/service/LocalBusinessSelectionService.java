@@ -1,5 +1,7 @@
 package com.hobbytree.hobbytree.domain.localbusiness.service;
 
+import com.hobbytree.hobbytree.domain.auth.code.AuthErrorCode;
+import com.hobbytree.hobbytree.domain.auth.exception.AuthException;
 import com.hobbytree.hobbytree.domain.experience.entity.Experience;
 import com.hobbytree.hobbytree.domain.experience.entity.ExperienceSession;
 import com.hobbytree.hobbytree.domain.experience.repository.ExperienceRepository;
@@ -10,6 +12,7 @@ import com.hobbytree.hobbytree.domain.hobby.repository.HobbyRepository;
 import com.hobbytree.hobbytree.domain.localbusiness.code.LocalBusinessErrorCode;
 import com.hobbytree.hobbytree.domain.localbusiness.dto.SelectLocalBusinessRequest;
 import com.hobbytree.hobbytree.domain.localbusiness.dto.SelectLocalBusinessResponse;
+import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
 import com.hobbytree.hobbytree.global.apiPayload.code.GeneralErrorCode;
 import com.hobbytree.hobbytree.global.exception.ProjectException;
 import java.nio.charset.StandardCharsets;
@@ -38,6 +41,8 @@ public class LocalBusinessSelectionService {
   private final ExperienceRepository experiences;
   private final ExperienceSessionRepository sessions;
   private final HobbyRepository hobbies;
+  private final UserRepository users;
+  private final LocalBusinessSearchCache searchCache;
   private final Clock clock;
   private final TransactionTemplate transaction;
 
@@ -45,18 +50,31 @@ public class LocalBusinessSelectionService {
       ExperienceRepository experiences,
       ExperienceSessionRepository sessions,
       HobbyRepository hobbies,
+      UserRepository users,
+      LocalBusinessSearchCache searchCache,
       Clock clock,
       PlatformTransactionManager manager) {
     this.experiences = experiences;
     this.sessions = sessions;
     this.hobbies = hobbies;
+    this.users = users;
+    this.searchCache = searchCache;
     this.clock = clock;
     this.transaction = new TransactionTemplate(manager);
     this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
 
-  public SelectLocalBusinessResponse select(SelectLocalBusinessRequest request) {
+  public SelectLocalBusinessResponse select(Long userId, SelectLocalBusinessRequest request) {
+    requireActiveUser(userId);
     HobbyCategory category = parseCategory(request.hobby());
+    if (!searchCache.contains(
+        userId,
+        request.hobby(),
+        request.name(),
+        request.category(),
+        request.address(),
+        request.mapX(),
+        request.mapY())) throw new ProjectException(LocalBusinessErrorCode.SEARCH_RESULT_NOT_FOUND);
     Hobby hobby =
         hobbies
             .findFirstByCategoryAndIsSupportedTrue(category)
@@ -138,6 +156,18 @@ public class LocalBusinessSelectionService {
       return HexFormat.of().formatHex(digest);
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException("SHA-256 is unavailable", e);
+    }
+  }
+
+  private void requireActiveUser(Long userId) {
+    var user =
+        users.findById(userId).orElseThrow(() -> new AuthException(AuthErrorCode.ACCESS_TOKEN));
+    switch (user.getAccountStatus()) {
+      case ACTIVE -> {}
+      case PENDING_ONBOARDING -> throw new AuthException(AuthErrorCode.ONBOARDING_INCOMPLETE);
+      case SUSPENDED -> throw new AuthException(AuthErrorCode.SUSPENDED);
+      case WITHDRAWN -> throw new AuthException(AuthErrorCode.WITHDRAWN_ACCESS);
+      default -> throw new AuthException(AuthErrorCode.ACCESS_TOKEN);
     }
   }
 
