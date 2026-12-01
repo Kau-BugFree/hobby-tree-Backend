@@ -28,9 +28,10 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ExperienceReservation {
 
-  // API-37: 외부 예약 이동 이력 또는 제출한 외부 예약 참조만 저장한다. externalReservationId만
-  // 있으면 PENDING_VERIFICATION, 없으면 REDIRECTED로 생성 - 둘 다 서버가 아직 소유권을
-  // 확인하지 않은 상태다.
+  // API-37/#369: there is no real external booking provider - the "redirect" is a frontend
+  // mock, so there is nothing for a provider to later verify. Every new reservation is
+  // CONFIRMED immediately; REQUESTED/REDIRECTED/PENDING_VERIFICATION remain only as historical
+  // values for rows created before this decision.
   public static ExperienceReservation of(
       String reservationCode,
       Experience experience,
@@ -47,10 +48,7 @@ public class ExperienceReservation {
     reservation.providerId = providerId;
     reservation.externalBookingRef = externalBookingRef;
     reservation.userHobbyId = userHobbyId;
-    reservation.reservationStatus =
-        externalBookingRef == null
-            ? ReservationStatus.REDIRECTED
-            : ReservationStatus.PENDING_VERIFICATION;
+    reservation.reservationStatus = ReservationStatus.CONFIRMED;
     return reservation;
   }
 
@@ -94,8 +92,8 @@ public class ExperienceReservation {
   @Column(name = "provider_id", nullable = true)
   private Long providerId;
 
-  // No DB/Java default: of() always sets this explicitly (REDIRECTED or PENDING_VERIFICATION),
-  // and nothing else in this codebase creates a row without going through that factory.
+  // No DB/Java default: of() always sets this explicitly (CONFIRMED), and nothing else in
+  // this codebase creates a row without going through that factory.
   @Enumerated(EnumType.STRING)
   @JdbcTypeCode(SqlTypes.VARCHAR)
   @Column(name = "reservation_status", nullable = false, length = 24)
