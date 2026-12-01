@@ -1,9 +1,10 @@
-FROM python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54
+FROM python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
 ARG AI_REVISION
 LABEL org.opencontainers.image.source="https://github.com/Kau-BugFree/hobby-tree-AI" \
       org.opencontainers.image.revision=$AI_REVISION
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /service
+RUN apk add --no-cache --upgrade 'krb5-libs>=1.22.3-r0' 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2'
 COPY requirements.txt constraints.txt ./
 RUN python -m pip install --no-cache-dir --only-binary=:all: -c constraints.txt -r requirements.txt && python -m pip check
 COPY next_activity/ next_activity/
