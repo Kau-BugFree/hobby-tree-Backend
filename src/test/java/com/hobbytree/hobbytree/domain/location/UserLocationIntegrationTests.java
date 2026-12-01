@@ -65,6 +65,19 @@ class UserLocationIntegrationTests extends IntegrationTestSupport {
     return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
 
+  HttpResponse<String> postConsentWithdrawal(String token) throws Exception {
+    var request =
+        HttpRequest.newBuilder(
+                URI.create("http://127.0.0.1:" + port + "/api/v1/users/me/location-consents"))
+            .timeout(Duration.ofSeconds(10))
+            .header("Content-Type", "application/json")
+            .POST(
+                HttpRequest.BodyPublishers.ofString(
+                    "{\"consentType\":\"NEARBY_EXPERIENCES\",\"version\":\"1.1\",\"agreed\":false}"));
+    if (token != null) request.header("Authorization", "Bearer " + token);
+    return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
   HttpResponse<String> getMyProfile(String token) throws Exception {
     var request =
         HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/users/me"))
@@ -237,6 +250,44 @@ class UserLocationIntegrationTests extends IntegrationTestSupport {
       var response = future.get(5, TimeUnit.SECONDS);
       assertThat(response.statusCode()).isEqualTo(200);
     }
+  }
+
+  // #371 follow-up: LocationConsentService.record() shares the same user-row lock and clears
+  // any existing DEVICE location when consent is withdrawn. A withdrawal landing during the
+  // Kakao call above must still block this write - persist() has to re-check consent fresh
+  // under that same lock, not just at the start of set().
+  @Test
+  void withdrawingConsentWhileKakaoIsInFlightStillBlocksTheDeviceWrite() throws Exception {
+    String token = activeToken();
+    long userId = currentUserId();
+    consent(userId, true, "1.1");
+    var kakaoStarted = new CountDownLatch(1);
+    var releaseKakao = new CountDownLatch(1);
+    when(kakaoResolver.resolveSigunguRegionId(37.57, 126.97))
+        .thenAnswer(
+            invocation -> {
+              kakaoStarted.countDown();
+              assertThat(releaseKakao.await(5, TimeUnit.SECONDS)).isTrue();
+              return 11680L;
+            });
+
+    try (var executor = Executors.newFixedThreadPool(1)) {
+      var future = executor.submit(() -> putLocation(token, deviceBody(37.57, 126.97, "1.1")));
+      assertThat(kakaoStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+      var withdrawal = postConsentWithdrawal(token);
+      assertThat(withdrawal.statusCode()).isEqualTo(201);
+
+      releaseKakao.countDown();
+      var response = future.get(5, TimeUnit.SECONDS);
+      assertThat(response.statusCode()).isEqualTo(403);
+      assertThat(mapper.readTree(response.body()).path("code").asText()).isEqualTo("LOCATION403_1");
+    }
+
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM user_locations WHERE user_id=?", Integer.class, userId))
+        .isZero();
   }
 
   @Test

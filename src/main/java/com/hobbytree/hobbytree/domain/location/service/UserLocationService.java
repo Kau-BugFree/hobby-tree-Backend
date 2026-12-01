@@ -73,13 +73,21 @@ public class UserLocationService {
             ? resolveManualRegionId(request)
             : resolveDeviceRegionId(userId, request);
 
-    return transactions.execute(status -> persist(userId, source, regionId));
+    return transactions.execute(
+        status -> persist(userId, source, regionId, request.consentVersion()));
   }
 
   // Serializes same-user requests, including the first one with no row yet - the lock is
   // acquired here, inside this short transaction, never across the Kakao call above.
-  private SetLocationResponse persist(Long userId, LocationSource source, Long regionId) {
+  private SetLocationResponse persist(
+      Long userId, LocationSource source, Long regionId, String consentVersion) {
     User user = lockActiveUser(userId);
+    // LocationConsentService.record() holds this same lock while withdrawing consent and
+    // clearing any existing DEVICE location - re-checking here, under the lock, closes the
+    // window where a withdrawal could land between resolveDeviceRegionId()'s Kakao call above
+    // and this write, which would otherwise write a DEVICE location back right after it was
+    // cleared for revoked consent.
+    if (source == LocationSource.DEVICE) requireAgreedConsent(userId, consentVersion);
 
     Region region =
         regions
@@ -123,17 +131,21 @@ public class UserLocationService {
         || request.longitude() > 180)
       throw new ProjectException(LocationErrorCode.INVALID_SOURCE_FIELDS);
 
+    requireAgreedConsent(userId, request.consentVersion());
+
+    rateLimiter.require(RATE_BUCKET, userId, RATE_LIMIT, RATE_WINDOW);
+    return kakaoResolver.resolveSigunguRegionId(request.latitude(), request.longitude());
+  }
+
+  private void requireAgreedConsent(Long userId, String consentVersion) {
     var consent =
         consents
             .findFirstByUserIdAndConsentTypeOrderByRecordedAtDescLocationConsentIdDesc(
                 userId, LocationConsentType.NEARBY_EXPERIENCES)
             .filter(LocationConsent::isAgreed)
             .orElseThrow(() -> new ProjectException(LocationErrorCode.CONSENT_MISSING));
-    if (!consent.getVersion().equals(request.consentVersion()))
+    if (!consent.getVersion().equals(consentVersion))
       throw new ProjectException(LocationErrorCode.CONSENT_VERSION_MISMATCH);
-
-    rateLimiter.require(RATE_BUCKET, userId, RATE_LIMIT, RATE_WINDOW);
-    return kakaoResolver.resolveSigunguRegionId(request.latitude(), request.longitude());
   }
 
   private LocationSource parseSource(String source) {
