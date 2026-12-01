@@ -188,11 +188,16 @@ class LocalBusinessIntegrationTests extends IntegrationTestSupport {
   @Test
   void concurrentSelectOfTheSameBusinessOnlyCreatesOneExperience() throws Exception {
     seedHobby("COOKING");
-    when(naverClient.search(anyString())).thenReturn(List.of(fakeItem()));
+    NaverLocalItem concurrentItem =
+        new NaverLocalItem(
+            "맛있는 요리 교실", "교육>요리학원", "설명", "02-123-4567", "서울 강남구", "서울 강남구 테헤란로", "333", "444");
+    when(naverClient.search(anyString())).thenReturn(List.of(concurrentItem));
 
     var signedIn = result(login());
     createdUsers.add(signedIn.path("userId").asLong());
     String access = signedIn.path("accessToken").asText();
+    // select() now checks the business against this user's own recent search results.
+    assertThat(search(access, "강남구", "COOKING").statusCode()).isEqualTo(200);
 
     Map<String, Object> selectBody =
         Map.of(
@@ -237,9 +242,14 @@ class LocalBusinessIntegrationTests extends IntegrationTestSupport {
   void concurrentSelectOfAnExistingBusinessWithoutUpcomingSessionsReusesOneSession()
       throws Exception {
     seedHobby("COOKING");
+    NaverLocalItem reuseItem =
+        new NaverLocalItem("동시 선택 테스트", null, "설명", null, null, null, "555", "666");
+    when(naverClient.search(anyString())).thenReturn(List.of(reuseItem));
     var signedIn = result(login());
     createdUsers.add(signedIn.path("userId").asLong());
     String access = signedIn.path("accessToken").asText();
+    // select() now checks the business against this user's own recent search results.
+    assertThat(search(access, "강남구", "COOKING").statusCode()).isEqualTo(200);
     Map<String, Object> body =
         Map.of("hobby", "COOKING", "name", "동시 선택 테스트", "mapX", "555", "mapY", "666");
     long experienceId = result(select(access, body)).path("experienceId").asLong();

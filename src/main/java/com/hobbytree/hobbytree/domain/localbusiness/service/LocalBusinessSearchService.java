@@ -32,6 +32,7 @@ public class LocalBusinessSearchService {
 
   private final NaverLocalSearchClient client;
   private final RateLimiter rateLimiter;
+  private final LocalBusinessSearchCache cache;
 
   public LocalBusinessListResponse search(Long userId, String region, String hobby) {
     rateLimiter.require(RATE_BUCKET, userId, RATE_LIMIT, RATE_WINDOW);
@@ -54,6 +55,7 @@ public class LocalBusinessSearchService {
                         item.mapx(),
                         item.mapy()))
             .toList();
+    cache.store(userId, hobby, responses);
     return new LocalBusinessListResponse(trimmedRegion, category.name(), responses);
   }
 
