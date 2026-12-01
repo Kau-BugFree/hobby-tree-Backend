@@ -1,0 +1,25 @@
+name: Next activity candidate validation
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'deploy/next-activity/**'
+      - '.github/workflows/next-activity-validation.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kau-BugFree/hobby-tree-AI
+          ref: 279ea74ed9d54cd5d6f2548b9779b628dbc43350
+          path: ai-source
+          persist-credentials: false
+      - run: bash deploy/next-activity/build.sh ai-source hobbytree/next-activity:ci
+      - name: Verify the pinned upstream contract (1–6) in isolation
+        run: bash deploy/next-activity/test.sh hobbytree/next-activity:ci --upstream-one-based
