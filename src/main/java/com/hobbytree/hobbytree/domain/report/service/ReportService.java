@@ -11,6 +11,8 @@ import com.hobbytree.hobbytree.domain.report.entity.Report;
 import com.hobbytree.hobbytree.domain.report.entity.ReportReason;
 import com.hobbytree.hobbytree.domain.report.entity.ReportTargetType;
 import com.hobbytree.hobbytree.domain.report.repository.ReportRepository;
+import com.hobbytree.hobbytree.domain.sponsoredcontent.entity.SponsoredContentStatus;
+import com.hobbytree.hobbytree.domain.sponsoredcontent.repository.SponsoredContentRepository;
 import com.hobbytree.hobbytree.domain.user.entity.AccountStatus;
 import com.hobbytree.hobbytree.domain.user.entity.User;
 import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
@@ -29,13 +31,19 @@ public class ReportService {
 
   private final UserRepository users;
   private final ActivityRepository activities;
+  private final SponsoredContentRepository sponsoredContents;
   private final ReportRepository reports;
   private final Clock clock;
 
   public ReportService(
-      UserRepository users, ActivityRepository activities, ReportRepository reports, Clock clock) {
+      UserRepository users,
+      ActivityRepository activities,
+      SponsoredContentRepository sponsoredContents,
+      ReportRepository reports,
+      Clock clock) {
     this.users = users;
     this.activities = activities;
+    this.sponsoredContents = sponsoredContents;
     this.reports = reports;
     this.clock = clock;
   }
@@ -109,8 +117,11 @@ public class ReportService {
                   .findById(targetId)
                   .filter(a -> a.getReviewStatus() == ReviewStatus.PUBLISHED)
                   .isPresent();
-          // API-49 (sponsored content) isn't implemented yet, so no such target can exist.
-          case SPONSORED_CONTENT -> false;
+          // Same visibility rule SponsoredContentService.findForActivity() uses to decide
+          // what it shows a user in the first place.
+          case SPONSORED_CONTENT ->
+              sponsoredContents.existsVisibleById(
+                  targetId, SponsoredContentStatus.ACTIVE, clock.instant());
         };
     if (!accessible) throw new ProjectException(ReportErrorCode.TARGET_NOT_FOUND);
   }

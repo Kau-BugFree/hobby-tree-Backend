@@ -43,6 +43,20 @@ class ReportIntegrationTests extends IntegrationTestSupport {
         status);
   }
 
+  List<Long> sponsoredContentIds = new ArrayList<>();
+
+  long sponsoredContent(String status) {
+    long id =
+        jdbc.queryForObject(
+            "INSERT INTO sponsored_contents(title,sponsor_name,content_type,external_url,status)"
+                + " VALUES ('Report test','Report test sponsor','ARTICLE','https://example.com/a',?)"
+                + " RETURNING sponsored_content_id",
+            Long.class,
+            status);
+    sponsoredContentIds.add(id);
+    return id;
+  }
+
   @Override
   protected void cleanupSeededHobbies(long userId) {
     if (stageId != null) {
@@ -50,6 +64,8 @@ class ReportIntegrationTests extends IntegrationTestSupport {
       jdbc.update("DELETE FROM hobby_stages WHERE hobby_stage_id=?", stageId);
       jdbc.update("DELETE FROM hobbies WHERE hobby_id=?", hobbyId);
     }
+    for (long id : sponsoredContentIds)
+      jdbc.update("DELETE FROM sponsored_contents WHERE sponsored_content_id=?", id);
     super.cleanupSeededHobbies(userId);
   }
 
@@ -167,7 +183,7 @@ class ReportIntegrationTests extends IntegrationTestSupport {
   }
 
   @Test
-  void rejectsMissingOrUnpublishedActivityAndAlwaysRejectsSponsoredContent() throws Exception {
+  void rejectsMissingOrUnpublishedActivityAndMissingSponsoredContent() throws Exception {
     String token = activeToken();
     for (String state : List.of("DRAFT", "REVIEW", "REJECTED")) {
       var response = report(token, body("ACTIVITY", activity(state), "OTHER", "아직 공개되지 않은 활동입니다."));
@@ -178,10 +194,49 @@ class ReportIntegrationTests extends IntegrationTestSupport {
             report(token, body("ACTIVITY", 9223372036854775807L, "OTHER", "존재하지 않는 활동입니다."))
                 .statusCode())
         .isEqualTo(404);
-    // SPONSORED_CONTENT can never exist yet: API-49 hasn't shipped the table it would live in.
-    var sponsored = report(token, body("SPONSORED_CONTENT", 1L, "OTHER", "아직 구현되지 않은 제휴 콘텐츠입니다."));
+    var sponsored =
+        report(
+            token, body("SPONSORED_CONTENT", 9223372036854775807L, "OTHER", "존재하지 않는 제휴 콘텐츠입니다."));
     assertThat(sponsored.statusCode()).isEqualTo(404);
     assertThat(mapper.readTree(sponsored.body()).path("code").asText()).isEqualTo("REPORT404_1");
+  }
+
+  @Test
+  void reportsVisibleSponsoredContentAndReturnsReceiptFields() throws Exception {
+    String token = activeToken();
+    long id = sponsoredContent("ACTIVE");
+    var response = report(token, body("SPONSORED_CONTENT", id, "OTHER", "광고 문구가 과장돼 있어요."));
+    assertThat(response.statusCode()).isEqualTo(201);
+    var result = mapper.readTree(response.body()).path("result");
+    assertThat(result.path("targetType").asText()).isEqualTo("SPONSORED_CONTENT");
+    assertThat(result.path("targetId").asLong()).isEqualTo(id);
+  }
+
+  @Test
+  void rejectsInactiveOrNotYetStartedOrEndedSponsoredContent() throws Exception {
+    String token = activeToken();
+    long inactive = sponsoredContent("INACTIVE");
+    assertThat(
+            report(token, body("SPONSORED_CONTENT", inactive, "OTHER", "비활성 제휴 콘텐츠입니다."))
+                .statusCode())
+        .isEqualTo(404);
+
+    long notStarted = sponsoredContent("ACTIVE");
+    jdbc.update(
+        "UPDATE sponsored_contents SET starts_at=now()+interval '1 day'"
+            + " WHERE sponsored_content_id=?",
+        notStarted);
+    assertThat(
+            report(token, body("SPONSORED_CONTENT", notStarted, "OTHER", "아직 시작되지 않았습니다."))
+                .statusCode())
+        .isEqualTo(404);
+
+    long ended = sponsoredContent("ACTIVE");
+    jdbc.update(
+        "UPDATE sponsored_contents SET ends_at=now()-interval '1 day' WHERE sponsored_content_id=?",
+        ended);
+    assertThat(report(token, body("SPONSORED_CONTENT", ended, "OTHER", "이미 종료됐습니다.")).statusCode())
+        .isEqualTo(404);
   }
 
   @Test
