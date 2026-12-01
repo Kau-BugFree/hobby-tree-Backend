@@ -40,7 +40,12 @@ public class LocalBusinessSearchCache {
               "1",
               TTL);
       // The frontend only resends one address field, but doesn't say which of the two it showed.
-      if (!Objects.equals(item.address(), item.roadAddress()))
+      // A blank roadAddress (NaverLocalSearchClient doesn't validate it) must never become an
+      // alias for "no address" - that would let a select() that omits address match a result
+      // that actually had one.
+      if (item.roadAddress() != null
+          && !item.roadAddress().isBlank()
+          && !Objects.equals(item.address(), item.roadAddress()))
         redis
             .opsForValue()
             .set(
