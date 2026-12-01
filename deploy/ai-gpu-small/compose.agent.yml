@@ -1,0 +1,8 @@
+# Candidate only: this changes the runtime contract and requires separate activation approval.
+# Keep the existing live Compose, secrets, 5GiB limit and RO assets; never use alone.
+services:
+  coach:
+    environment:
+      COACH_AGENT_ENABLED: "true"
+      COACH_AGENT_TIMEOUT_SECONDS: "30"
+      COACH_BACKEND_TURN_SECONDS: "60"

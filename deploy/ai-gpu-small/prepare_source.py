@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 
-REVISION = "9364bface2638fb62c54edef6782ea58d5d73df9"
+REVISION = "279ea74ed9d54cd5d6f2548b9779b628dbc43350"
 PREFIX = "src/activity-coach/backend/"
 
 

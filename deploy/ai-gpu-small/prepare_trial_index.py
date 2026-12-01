@@ -17,10 +17,10 @@ def function_body(source, name, body):
 def main(root):
     # The build has already verified every input against the pinned AI revision.
     raw = (root / 'source.json').read_bytes()
-    if hashlib.sha256(raw).hexdigest() != '13e3be96bf64283b8ca76c6669abbc2bd0f8e1c38779687755a20e2209c5bf67':
+    if hashlib.sha256(raw).hexdigest() != 'a851726a159e0dd8439a27eff24363233b21f37f20c139693954e12e57399c26':
         raise ValueError('AI_SOURCE_MANIFEST')
     manifest = json.loads(raw)
-    inputs = ['app/retrieval.py', 'app/recipe_dense.py', 'data/coaching_knowledge.jsonl']
+    inputs = ['app/retrieval.py', 'app/recipe_dense.py', 'data/coaching_knowledge.jsonl', 'app/main.py']
     before = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in inputs}
     if any(before[name] != manifest['files'][name] for name in inputs):
         raise ValueError('AI_SOURCE_HASH')
@@ -78,9 +78,19 @@ def main(root):
     if hashlib.sha256(b"hobbytree-fts-v2.0" + data).hexdigest() != (
             "19a09c5517720a4baa8e0f33fb52bd2be4877457f7f7df10d0b39cc38e2483fe"):
         raise ValueError("Knowledge catalog differs from the released index")
+    api_module = root / 'app/main.py'
+    api_source = api_module.read_text(encoding='utf-8')
+    native_router = '    api.include_router(backend_router(settings, store, coach, registry, transcriber))\n'
+    if api_source.count(native_router) != 1:
+        raise ValueError('Review the upstream backend router binding')
+    api_source = api_source.replace(native_router,
+        '    from coach_integration import include_approved_backend\n'
+        '    include_approved_backend(api, settings, store, coach, registry, transcriber)\n')
+    ast.parse(api_source)
     module.write_text(source, encoding="utf-8")
     retrieval.write_text(retrieval_source, encoding='utf-8')
     knowledge.write_bytes(data)
+    api_module.write_text(api_source, encoding='utf-8')
     (root / 'gpu-index-adaptation.json').write_text(json.dumps(dict(sourceRevision=manifest['revision'],
         before=before, after={name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in inputs},
         readonlyIndex=True, sessionSourceUnchanged=True), sort_keys=True), encoding='utf-8')

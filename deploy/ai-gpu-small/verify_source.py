@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 import sys
 
-REVISION = "9364bface2638fb62c54edef6782ea58d5d73df9"
-MANIFEST_SHA256 = "13e3be96bf64283b8ca76c6669abbc2bd0f8e1c38779687755a20e2209c5bf67"
+REVISION = "279ea74ed9d54cd5d6f2548b9779b628dbc43350"
+MANIFEST_SHA256 = "a851726a159e0dd8439a27eff24363233b21f37f20c139693954e12e57399c26"
 
 
 def verify(root):
