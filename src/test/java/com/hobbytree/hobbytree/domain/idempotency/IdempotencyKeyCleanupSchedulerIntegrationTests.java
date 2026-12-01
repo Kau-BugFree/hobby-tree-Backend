@@ -47,6 +47,36 @@ class IdempotencyKeyCleanupSchedulerIntegrationTests extends IntegrationTestSupp
   }
 
   @Test
+  void leavesAnExpiredPendingRowWithContextUntouched() throws Exception {
+    var signedIn = result(login());
+    long userId = signedIn.path("userId").asLong();
+    createdUsers.add(userId);
+
+    long id =
+        jdbc.queryForObject(
+            "INSERT INTO idempotency_keys(user_id,endpoint,idempotency_key,request_hash,"
+                + "created_at,response_body) VALUES (?,?,?,?,?,CAST(? AS jsonb)) RETURNING"
+                + " idempotency_key_id",
+            Long.class,
+            userId,
+            "POST /cleanup-test",
+            UUID.randomUUID().toString(),
+            "hash",
+            Timestamp.from(Instant.now().minusSeconds(8 * 24 * 3600)),
+            "{\"reservationId\":123}");
+
+    scheduler.deleteExpiredKeys();
+
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM idempotency_keys WHERE idempotency_key_id=?",
+                Integer.class,
+                id))
+        .isEqualTo(1);
+    jdbc.update("DELETE FROM idempotency_keys WHERE idempotency_key_id=?", id);
+  }
+
+  @Test
   void leavesARecentRowUntouched() throws Exception {
     var signedIn = result(login());
     long userId = signedIn.path("userId").asLong();

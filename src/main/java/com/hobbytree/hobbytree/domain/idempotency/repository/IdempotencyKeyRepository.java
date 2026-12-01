@@ -107,10 +107,17 @@ public interface IdempotencyKeyRepository extends JpaRepository<IdempotencyKey, 
       nativeQuery = true)
   int releaseIfOwned(@Param("id") Long id, @Param("ownershipToken") String ownershipToken);
 
-  // #378: nothing else ever deletes a row here, regardless of status - a COMPLETED row this
-  // old has no client left that could still replay against it, and a PENDING row this old was
-  // already reclaimable (PENDING_LEASE is minutes, not days) and nobody ever did.
+  // #378 review: a plain abandoned PENDING row this old was already reclaimable (PENDING_LEASE
+  // is minutes, not days) and nobody ever did, so it's safe to remove. But savePendingContext()
+  // can leave a PENDING row holding a durable reservation context (response_body set, status
+  // still PENDING) for a caller that intends to resume the same work on retry - how long a
+  // retry may legitimately arrive is not defined anywhere in this codebase, so this sweep must
+  // never guess an age limit for that row; only reclaimExpired()/completeIfOwned() end its life.
   @Modifying
-  @Query(value = "DELETE FROM idempotency_keys WHERE created_at < :cutoff", nativeQuery = true)
+  @Query(
+      value =
+          "DELETE FROM idempotency_keys WHERE created_at < :cutoff"
+              + " AND NOT (status = 'PENDING' AND response_body IS NOT NULL)",
+      nativeQuery = true)
   int deleteByCreatedAtBefore(@Param("cutoff") Instant cutoff);
 }
