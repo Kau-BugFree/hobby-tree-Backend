@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Kau-BugFree/hobby-tree-AI
-          ref: 9364bface2638fb62c54edef6782ea58d5d73df9
+          ref: 279ea74ed9d54cd5d6f2548b9779b628dbc43350
           path: ai-source
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -38,7 +38,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install only contract-test dependencies
-        run: python -m pip install fastapi==0.162.0 httpx==0.28.1 numpy==2.5.4 python-dotenv==1.2.4 google-auth==2.63.1
+        run: python -m pip install fastapi==0.162.0 httpx==0.28.1 numpy==2.5.4 python-dotenv==1.2.4 google-auth==2.63.1 anthropic==2.4.0
       - name: Export only pinned STT modules
         run: |
           python deploy/ai-gpu-small/prepare_stt_source.py stt-source "$RUNNER_TEMP/stt-package/stt_vendor"
@@ -66,7 +66,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Kau-BugFree/hobby-tree-AI
-          ref: 9364bface2638fb62c54edef6782ea58d5d73df9
+          ref: 279ea74ed9d54cd5d6f2548b9779b628dbc43350
           path: ai-source
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -82,8 +82,18 @@ jobs:
           docker build --build-context stt="$RUNNER_TEMP/stt-source" --platform linux/amd64 --build-context ai="$RUNNER_TEMP/gpu-source" -f deploy/ai-gpu-small/coach.Dockerfile -t hobbytree/coach-gpu:ci .
       - name: CUDA dependencies, pinned revision and fail-closed behavior
         run: |
-          test "$(docker image inspect hobbytree/coach-gpu:ci --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = 9364bface2638fb62c54edef6782ea58d5d73df9
+          test "$(docker image inspect hobbytree/coach-gpu:ci --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = 279ea74ed9d54cd5d6f2548b9779b628dbc43350
           docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python hobbytree/coach-gpu:ci /service/check_no_gpu.py
+      - name: Latest upstream regression suite without provider network
+        run: |
+          python3 deploy/ai-gpu-small/prepare_test_source.py ai-source "$RUNNER_TEMP/upstream-test-source"
+          docker build --target tests --build-context stt="$RUNNER_TEMP/stt-source" --platform linux/amd64 --build-context ai="$RUNNER_TEMP/gpu-source" -f deploy/ai-gpu-small/coach.Dockerfile -t hobbytree/coach-tests:ci .
+          mkdir -m 1777 "$RUNNER_TEMP/upstream-test-state"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --memory 3g --memory-swap 3g --tmpfs /tmp:size=128m,nosuid,nodev \
+            -v "$RUNNER_TEMP/upstream-test-source:/upstream:ro" \
+            -v "$RUNNER_TEMP/upstream-test-state:/test-state" -e PYTHONPATH=/upstream -w /tmp \
+            --entrypoint python hobbytree/coach-tests:ci -m pytest -q --tb=short -p no:cacheprovider --basetemp=/test-state/cases /upstream/tests
       - name: STT provider and route contracts inside final image (network disabled)
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp \

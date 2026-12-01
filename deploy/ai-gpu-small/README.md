@@ -7,14 +7,14 @@ Issue #154 / PR #156. **준비 도구이며 운영 적용·GPU 적재 성공 결
 
 - 후보는 서울 g6f.large 1대, 2vCPU/8GiB RAM, L4 1/8 약 3GB(조회 2,861MiB), 암호화 gp3 **총 50GiB**다.
 - 사용자가 말한 VRAM 4GB는 실측 전 권장치다. 원본 FP32 tensor를 FP16으로 계산한 가중치 합계 약 1.34GiB는 실행 중 최대 사용량이 아니다.
-- AI는 현재 배포 계약과 같은 `9364bface2638fb62c54edef6782ea58d5d73df9`를 사용한다. AI main의 다른 변경을 같이 올리지 않는다.
+- 현재 빌드 후보의 AI 소스는 main Merge Commit `279ea74ed9d54cd5d6f2548b9779b628dbc43350`이다(Issue #373, AI PR #32 포함). 이전 `9364bfa` 운영·시험 이력과 구분하며 [최신화 절차](COACH-REFRESH.md)를 따른다.
 - BGE-m3-ko·KURE-Reranker-nano, 길이 1024, rerank 후보 20, 원본 패키지 버전·모델·색인 지문을 유지한다. 각 모델 batch만 1로 생성하고 공유 잠금으로 GPU 작업을 직렬화한다.
 - Qwen/vLLM, GPU 자동 증설, 운영 DB, main-release 실행기, 기존 CPU Compose는 변경하지 않는다. CPU BM25나 규칙 재정렬을 GPU 성공으로 처리하지 않는다.
 - 기본 후보는 외부 LLM **비활성**이다. launcher는 `deploy/ai-server/coach-entrypoint.py`의 기존 Secret·Haiku opt-in 보호를 재사용한다. 나중에 기존 Haiku를 활성화할 때 별도 검토한 overlay와 호출 예산이 필요하다.
 
 ## 빌드: 원본 워킹 트리·인증값을 이미지에 복사하지 않음
 
-저장소 루트에서 실행한다. `AI_REPOSITORY`는 원본 9364bfa 객체가 있는 로컬 AI clone이며,
+저장소 루트에서 실행한다. `AI_REPOSITORY`는 고정 main `279ea74` 객체가 있는 로컬 AI clone이며,
 출력 경로 `GPU_SOURCE`, `STT_SOURCE`는 아직 존재하지 않는 임시 경로로 지정한다.
 같은 clone에 STT 커밋 `e81cfbf88a49e93aa8f702a9e8bf871f01edb6a9` 객체도 필요하다.
 
@@ -26,7 +26,7 @@ docker build --platform linux/amd64 --build-context ai="$GPU_SOURCE" --build-con
   -f deploy/ai-gpu-small/coach.Dockerfile -t hobbytree/coach-gpu:review .
 ```
 
-Git blob에서 선택한 app/data/requirements 34파일만 새 경로로 추출한다. 줄바꿈을 변환하지 않는다.
+Git blob에서 선택한 app/data/requirements 49파일만 새 경로로 추출한다. 줄바꿈을 변환하지 않는다.
 고정 manifest 해시로 검증하므로 파일과 manifest를 함께 바꿔도 거절한다. `.env`, 모델, 세션 DB는 build context에 넣지 않는다.
 GPU Dockerfile 전용 `.dockerignore`는 명시된 backend 도구만 허용하고 일반 BE 이미지의 허용 목록은 유지한다.
 

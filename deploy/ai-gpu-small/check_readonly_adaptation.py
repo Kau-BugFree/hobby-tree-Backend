@@ -24,7 +24,7 @@ def check(source):
         main(root)
         after = hashes(root)
         changed = {name for name in before if before[name] != after[name]}
-        assert changed == {'app/retrieval.py', 'app/recipe_dense.py', 'data/coaching_knowledge.jsonl'}
+        assert changed == {'app/retrieval.py', 'app/recipe_dense.py', 'data/coaching_knowledge.jsonl', 'app/main.py'}
         assert set(after) - set(before) == {'gpu-index-adaptation.json'}
         assert after['app/store.py'] == before['app/store.py']
         assert (root / 'app/recipe_dense.py').read_text().count('FROM records NOT INDEXED WHERE') == 2
