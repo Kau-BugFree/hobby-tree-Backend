@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import threading
 
-AI_REVISION = "9364bface2638fb62c54edef6782ea58d5d73df9"
+AI_REVISION = "279ea74ed9d54cd5d6f2548b9779b628dbc43350"
 DOCUMENTS = {"activities": 162, "knowledge": 486, "recipes": 544888}
 
 
@@ -280,6 +280,4 @@ def create_app():
     retrieval, gate = build_retrieval(settings, SentenceEncoder, CrossEncoderReranker, Retrieval,
                                     synchronize=torch.cuda.synchronize)
     api = upstream_app(settings=settings, retrieval=retrieval)
-    from stt_runtime import attach_stt
-    attach_stt(api, settings.backend_token)
     return attach_probe(api, retrieval, gate, torch, hardware, settings.backend_token)

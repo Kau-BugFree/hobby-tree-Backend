@@ -4,8 +4,10 @@ import os
 
 def main():
     from approved_launcher import prepare_environment
+    from coach_integration import prepare_runtime_environment
     from gpu_runtime import ProfileError, require
     prepare_environment(os.environ)
+    prepare_runtime_environment(os.environ)
     require(os.environ.get("COACH_DEVICE") == "cuda", "GPU_SETTINGS")
     require(os.environ.get("COACH_EMBEDDING_ENABLED") == "true"
             and os.environ.get("COACH_RERANKER_ENABLED") == "true", "GPU_SETTINGS")
