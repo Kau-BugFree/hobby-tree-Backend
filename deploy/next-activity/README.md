@@ -15,6 +15,8 @@ bash deploy/next-activity/test.sh hobbytree/next-activity:candidate
 
 ## 설치 및 복구
 
+기존 코치·추천·준비물 서비스가 실행 중인 상태에서 `free -m`의 available과 `docker stats --no-stream`을 확인한다. 기존 혼합 부하에서 관찰한 메모리 증가량을 감안해 새 서비스의 256 MiB 한도와 호스트 여유를 함께 확보할 수 있어야 한다. 부하 자료가 없거나 여유가 부족하면 기동을 보류하고 비공개 부하 시험에서 다시 측정한다.
+
 1. 호환 시험을 통과한 동일 이미지를 전용 ECR에 게시한다. 보안 검사 결과를 검토하고 승인한 digest를 고정한다. 호스트 디스크가 pull·압축 해제 후에도 기존 배포기의 여유 공간 기준을 충족하는지 확인한다. 기존 서비스의 이미지·데이터를 정리할 필요가 있다면 별도 범위로 검토한다.
 2. 전용 토큰을 준비한다. 컨테이너 UID 10001이 읽을 수 있게 호스트에서 파일의 소유권과 읽기 권한을 설정하고, 백엔드에 동일 값을 안전하게 전달한다. Compose에는 경로만 지정한다.
 3. 호스트에서 `NEXT_ACTIVITY_IMAGE`를 승인된 `repository@sha256:...`로, `NEXT_ACTIVITY_TOKEN_FILE`을 절대 경로로 설정한다. 처음에는 기본 loopback 바인딩으로 검사한다. 백엔드 연결 시에는 백엔드 보안그룹만 TCP 8010 접근을 허용하고 `NEXT_ACTIVITY_BIND_IP`를 GPU 호스트의 사설 IPv4로 지정한다.
