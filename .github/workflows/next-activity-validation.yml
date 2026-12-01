@@ -21,8 +21,8 @@ jobs:
           path: ai-source
           persist-credentials: false
       - run: bash deploy/next-activity/build.sh ai-source hobbytree/next-activity:ci
-      - name: Verify the pinned upstream contract (1–6) in isolation
-        run: bash deploy/next-activity/test.sh hobbytree/next-activity:ci --upstream-one-based
+      - name: Verify backend stages 0–5 against upstream stages 1–6 in isolation
+        run: bash deploy/next-activity/test.sh hobbytree/next-activity:ci
       - name: Check installation inputs and rehearse first installation with Compose
         run: |
           python3 deploy/next-activity/test_install.py

@@ -66,7 +66,7 @@ def rehearse(image):
             else:
                 raise RuntimeError("Invalid token accepted")
             with (HERE / "probe.py").open("rb") as probe:
-                subprocess.run([*args, "exec", "-T", "next-activity", "python", "-", "--upstream-one-based"],
+                subprocess.run([*args, "exec", "-T", "next-activity", "python", "-"],
                                stdin=probe, env=env, check=True)
         finally:
             down()

@@ -4,14 +4,19 @@ GPU 호스트의 CPU에서 별도 Compose 프로젝트로 실행한다. 서비�
 
 ## 현재 후보 검증
 
-AI 원본 `279ea74`는 단계 1~6, 운영 백엔드는 0~5를 사용한다. 현재 후보의 내부 시험은 AI의 1~6을 사용한다. 아래 기본 시험은 AI에 0~5를 직접 보내는 진단이며 현재 0에서 HTTP 422가 발생한다. 두 체계가 같은 여섯 단계를 뜻하는지는 AI팀 확인 대기 중이다.
+AI팀과 합의한 단계 대응은 백엔드·앱의 0~5와 AI 원본 `279ea74`의 1~6이다. 변환은 다음 활동 추천을 호출하는 백엔드 클라이언트 경계에서 한 번만 수행한다.
 
-단계가 일대일로 대응한다고 확정하면 현재 이미지를 유지할 수 있다. 그 경우 백엔드 담당자는 내부 요청의 현재 단계와 후보 단계를 +1, 응답의 추천 단계를 -1로 변환하고 `stageId`는 보존하는 계약을 백엔드 경로에서 검증한다. AI 쪽 계약 자체가 변경되면 새 SHA를 build.sh와 CI checkout에 반영하고 해당 계약으로 검증한다. 앱 연결 전에는 어떤 방식을 선택해도 백엔드에서 0·5 양 끝과 허용 범위 밖을 확인한다.
+| 추천 호출의 필드 | 변환 | 예시 |
+| --- | --- | --- |
+| 요청 `currentStageNumber` | 현재 단계에 +1 | 백엔드 5 → AI 6 |
+| 요청 `candidates[].stageNumber` | 각 후보의 단계에 +1 | 후보 0 → AI 1 |
+| 응답 `items[].stageNumber` | 각 추천 결과의 단계에 −1 | AI 1 → 앱 0 |
+| `stageId`, `activityId`, `hobbyId` 등 식별자 | 원래 값 유지 | 단계 ID 101 → 101 |
+
+범위 밖 숫자와 누락된 단계는 변환 전에 거절한다. 시험은 합성 클라이언트로 여섯 단계의 왕복과 AI의 잘못된 현재 단계·후보 단계 거절을 각각 확인한다. 실제 Spring 클라이언트의 요청·응답 매핑과 앱 연동은 백엔드 API 작업에서 검증한다.
 
 ```sh
 bash deploy/next-activity/build.sh /path/to/hobby-tree-AI hobbytree/next-activity:candidate
-bash deploy/next-activity/test.sh hobbytree/next-activity:candidate --upstream-one-based
-# 0~5를 AI에 직접 전달하는 진단
 bash deploy/next-activity/test.sh hobbytree/next-activity:candidate
 ```
 
