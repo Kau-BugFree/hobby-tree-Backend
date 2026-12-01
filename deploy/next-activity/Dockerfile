@@ -4,7 +4,7 @@ LABEL org.opencontainers.image.source="https://github.com/Kau-BugFree/hobby-tree
       org.opencontainers.image.revision=$AI_REVISION
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /service
-RUN apk add --no-cache --upgrade 'krb5-libs>=1.22.3-r0' 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2'
+RUN apk add --no-cache --upgrade 'krb5-libs>=1.22.3-r0' 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2' 'zlib>=1.4-r0'
 COPY requirements.txt constraints.txt ./
 RUN python -m pip install --no-cache-dir --only-binary=:all: -c constraints.txt -r requirements.txt && python -m pip check
 COPY next_activity/ next_activity/

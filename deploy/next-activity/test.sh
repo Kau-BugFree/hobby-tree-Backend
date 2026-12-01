@@ -17,6 +17,8 @@ NEXT_ACTIVITY_IMAGE="$tag" NEXT_ACTIVITY_TOKEN_FILE="$temp/token" docker compose
 container=$(docker run -d --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 256m --cpus 0.5 --pids-limit 64 \
   --mount "type=bind,src=$temp/token,dst=/run/secrets/next_activity_token,readonly" "$tag")
+# Check the installed APK in the final image, including the Alpine security revision.
+docker exec "$container" apk --no-network info --exists 'zlib>=1.4-r0'
 for attempt in {1..20}; do
   if docker exec "$container" python -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8010/healthz",timeout=1)' 2>/dev/null; then break; fi
   sleep 1
