@@ -8,6 +8,7 @@ import com.hobbytree.hobbytree.domain.activity.service.ActivityRecordDeletionSer
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAiClient;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAiException;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAnalyzeResponse;
+import com.hobbytree.hobbytree.domain.nextactivity.repository.ActivityRecordFeedbackAnalysisRepository;
 import com.hobbytree.hobbytree.domain.nextactivity.service.NextActivityFeedbackAnalysisScheduler;
 import com.hobbytree.hobbytree.domain.nextactivity.service.NextActivityFeedbackAnalysisService;
 import com.hobbytree.hobbytree.support.IntegrationTestSupport;
@@ -18,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +32,184 @@ class NextActivityFeedbackAnalysisServiceIntegrationTests extends IntegrationTes
   @MockitoBean private NextActivityFeedbackAnalysisScheduler feedbackAnalysisScheduler;
   @Autowired private NextActivityFeedbackAnalysisService service;
   @Autowired private ActivityRecordDeletionService deletion;
+  @Autowired private ActivityRecordFeedbackAnalysisRepository analyses;
+
+  @Test
+  void simultaneousExecutionsClaimOnlyOneRequest() throws Exception {
+    long recordId = record();
+    queuePending(recordId);
+    var start = new CountDownLatch(1);
+    var entered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var skipped = new CountDownLatch(5);
+    when(ai.analyze(notNull()))
+        .thenAnswer(
+            invocation -> {
+              assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+              entered.countDown();
+              assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+              return new NextActivityAnalyzeResponse(recordId, "HARD", List.of());
+            });
+    try (var executor = Executors.newFixedThreadPool(6)) {
+      var futures = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+      for (int i = 0; i < 6; i++) {
+        futures.add(
+            executor.submit(
+                () -> {
+                  assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                  service.analyzeOne(recordId);
+                  skipped.countDown();
+                  return null;
+                }));
+      }
+      start.countDown();
+      try {
+        assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(skipped.await(5, TimeUnit.SECONDS)).isTrue();
+        verify(ai, times(1)).analyze(notNull());
+      } finally {
+        release.countDown();
+      }
+      for (var future : futures) future.get(10, TimeUnit.SECONDS);
+    }
+    verify(ai, times(1)).analyze(notNull());
+  }
+
+  @Test
+  void aFailedCallCannotRetryUntilItsBackoffExpires() throws Exception {
+    long recordId = record();
+    queuePending(recordId);
+    when(ai.analyze(notNull()))
+        .thenThrow(new NextActivityAiException(NextActivityAiException.Reason.UNAVAILABLE))
+        .thenReturn(new NextActivityAnalyzeResponse(recordId, "HARD", List.of()));
+    service.analyzeOne(recordId);
+    service.analyzeOne(recordId);
+    verify(ai, times(1)).analyze(notNull());
+    expire(recordId);
+    service.analyzeOne(recordId);
+    verify(ai, times(2)).analyze(notNull());
+    assertThat(analysisRow(recordId).get("status")).isEqualTo("ANALYZED");
+    assertThat(analysisRow(recordId).get("attempts")).isEqualTo(2);
+  }
+
+  @Test
+  void anAbandonedClaimRecoversAfterExpiryWithoutChangingTheOriginalRecord() throws Exception {
+    long recordId = record();
+    queuePending(recordId);
+    when(ai.analyze(notNull()))
+        .thenThrow(new IllegalStateException("TEST ONLY simulated worker termination"))
+        .thenReturn(new NextActivityAnalyzeResponse(recordId, "HARD", List.of()));
+    assertThatThrownBy(() -> service.analyzeOne(recordId))
+        .isInstanceOf(IllegalStateException.class);
+    service.analyzeOne(recordId);
+    verify(ai, times(1)).analyze(notNull());
+    assertThat(analysisRow(recordId).get("status")).isEqualTo("PENDING");
+    assertThat(analyses.findDueForAnalysis()).extracting("recordId").doesNotContain(recordId);
+    expire(recordId);
+    assertThat(analyses.findDueForAnalysis()).extracting("recordId").contains(recordId);
+    service.analyzeOne(recordId);
+    assertThat(analysisRow(recordId).get("status")).isEqualTo("ANALYZED");
+    assertThat(analysisRow(recordId).get("attempts")).isEqualTo(2);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT feedback_memo FROM activity_records WHERE activity_record_id=?",
+                String.class,
+                recordId))
+        .isEqualTo("TEST ONLY memo");
+  }
+
+  @Test
+  void anExpiredExecutorsSuccessCannotOverwriteTheNewOwnersResult() throws Exception {
+    staleOwner(false);
+  }
+
+  @Test
+  void anExpiredExecutorsFailureCannotRescheduleTheNewOwnersResult() throws Exception {
+    staleOwner(true);
+  }
+
+  private void staleOwner(boolean fail) throws Exception {
+    long recordId = record();
+    queuePending(recordId);
+    var entered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var newEntered = new CountDownLatch(1);
+    var newRelease = new CountDownLatch(1);
+    var calls = new AtomicInteger();
+    when(ai.analyze(notNull()))
+        .thenAnswer(
+            invocation -> {
+              if (calls.incrementAndGet() == 1) {
+                entered.countDown();
+                assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+                if (fail)
+                  throw new NextActivityAiException(NextActivityAiException.Reason.UNAVAILABLE);
+                return new NextActivityAnalyzeResponse(recordId, "OLD", List.of());
+              }
+              newEntered.countDown();
+              assertThat(newRelease.await(15, TimeUnit.SECONDS)).isTrue();
+              return new NextActivityAnalyzeResponse(recordId, "NEW", List.of());
+            });
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      var old = executor.submit(() -> service.analyzeOne(recordId));
+      try {
+        assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+        expire(recordId);
+        var newer = executor.submit(() -> service.analyzeOne(recordId));
+        assertThat(newEntered.await(10, TimeUnit.SECONDS)).isTrue();
+        var pending = analysisRow(recordId);
+        assertThat(pending.get("status")).isEqualTo("PENDING");
+        assertThat(pending.get("attempts")).isEqualTo(2);
+        release.countDown();
+        old.get(10, TimeUnit.SECONDS);
+        // Even while the new owner is still PENDING, an old result/retry cannot mutate its lease.
+        assertThat(analysisRow(recordId)).isEqualTo(pending);
+        newRelease.countDown();
+        newer.get(10, TimeUnit.SECONDS);
+      } finally {
+        release.countDown();
+        newRelease.countDown();
+      }
+      old.get(10, TimeUnit.SECONDS);
+    }
+    var row = analysisRow(recordId);
+    assertThat(row.get("status")).isEqualTo("ANALYZED");
+    assertThat(row.get("reported_difficulty")).isEqualTo("NEW");
+    assertThat(row.get("attempts")).isEqualTo(2);
+    verify(ai, times(2)).analyze(notNull());
+  }
+
+  private void expire(long recordId) {
+    jdbc.update(
+        "UPDATE activity_record_feedback_analysis SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE record_id=?",
+        recordId);
+  }
+
+  private java.util.Map<String, Object> analysisRow(long recordId) {
+    return jdbc.queryForMap(
+        "SELECT status, attempts, reported_difficulty, next_attempt_at FROM activity_record_feedback_analysis WHERE record_id=?",
+        recordId);
+  }
+
+  @Test
+  void aResponseAfterLeaseExpiryWithoutAnotherOwnerIsDiscardedAndCanBeRetried() throws Exception {
+    long recordId = record();
+    queuePending(recordId);
+    when(ai.analyze(notNull()))
+        .thenAnswer(
+            invocation -> {
+              expire(recordId);
+              return new NextActivityAnalyzeResponse(recordId, "OLD", List.of());
+            });
+    service.analyzeOne(recordId);
+    assertThat(analysisRow(recordId).get("status")).isEqualTo("PENDING");
+    assertThat(analysisRow(recordId).get("reported_difficulty")).isNull();
+    when(ai.analyze(notNull()))
+        .thenReturn(new NextActivityAnalyzeResponse(recordId, "NEW", List.of()));
+    service.analyzeOne(recordId);
+    assertThat(analysisRow(recordId).get("reported_difficulty")).isEqualTo("NEW");
+    assertThat(analysisRow(recordId).get("attempts")).isEqualTo(2);
+  }
 
   @Test
   void deletionCommitsWithoutWaitingForAnInflightSuccessfulAnalysis() throws Exception {

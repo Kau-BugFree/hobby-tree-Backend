@@ -69,8 +69,14 @@ public class ActivityRecordFeedbackAnalysis {
   }
 
   public void retryAfter(Instant nextAttemptAt) {
-    this.attempts = this.attempts + 1;
     this.nextAttemptAt = nextAttemptAt;
+  }
+
+  /** Each committed claim has a new generation, fencing out a late previous executor. */
+  public int claimUntil(Instant expiresAt) {
+    this.attempts = Math.incrementExact(this.attempts);
+    this.nextAttemptAt = expiresAt;
+    return this.attempts;
   }
 
   public enum Status {
