@@ -50,6 +50,27 @@ def properties(**changes):
 class AiPropertiesTests(unittest.TestCase):
     """Check the strict file contract and environment precedence boundary."""
 
+    def test_next_activity_group_is_optional_but_must_be_complete(self):
+        lines = properties().splitlines(keepends=True)
+        legacy = "".join(line for line in lines if not line.startswith("next-activity.ai."))
+        group = [line for line in lines if line.startswith("next-activity.ai.")]
+        for stt in ("", "coach.stt.enabled=true\ncoach.stt.request-timeout=45s\n"):
+            for mask in range(1 << len(group)):
+                selected = [line for idx, line in enumerate(group) if mask & (1 << idx)]
+                contents = legacy + stt + "".join(selected)
+                with self.subTest(stt=bool(stt), mask=mask):
+                    if len(selected) in (0, len(group)):
+                        VALIDATOR.validate_ai_properties(contents)
+                    else:
+                        with self.assertRaises(ValueError):
+                            VALIDATOR.validate_ai_properties(contents)
+
+    def test_next_activity_environment_aliases_cannot_override_the_file(self):
+        for alias in ("NEXT_ACTIVITY_AI_SERVICE_TOKEN", "NEXTACTIVITY_AI_ENABLED",
+                      "next-activity.ai.base-url"):
+            with self.subTest(alias=alias), self.assertRaises(ValueError):
+                VALIDATOR.validate_ai_environment({alias: "synthetic"})
+
     def test_optional_stt_pair_preserves_legacy_and_bounds_transport(self):
         VALIDATOR.validate_ai_properties(properties())
         for enabled in ("true", "false"):
