@@ -10,6 +10,7 @@ import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAnalyzeRes
 import com.hobbytree.hobbytree.domain.nextactivity.service.NextActivityFeedbackAnalysisService;
 import com.hobbytree.hobbytree.support.IntegrationTestSupport;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,34 @@ class NextActivityFeedbackAnalysisServiceIntegrationTests extends IntegrationTes
     assertThat(row.get("reported_difficulty")).isEqualTo("HARD");
     assertThat(row.get("aspects").toString()).contains("PREFER_SHORTER");
     assertThat(row.get("analyzed_at")).isNotNull();
+  }
+
+  // A null element would otherwise be stored as ANALYZED (terminal) and then break every later
+  // next-activities read for this tree, since List.of() rejects a null element when rebuilt.
+  @Test
+  void aNullAspectElementIsTreatedAsBadResponseAndRetriedInsteadOfStored() throws Exception {
+    long recordId = record();
+    queuePending(recordId);
+    when(ai.analyze(notNull()))
+        .thenReturn(
+            new NextActivityAnalyzeResponse(
+                recordId,
+                "HARD",
+                Arrays.asList(
+                    new NextActivityAnalyzeResponse.Aspect("TIME", "NEGATIVE", "PREFER_SHORTER"),
+                    null)));
+
+    service.analyzeOne(recordId);
+
+    var row =
+        jdbc.queryForMap(
+            "SELECT status, attempts, reported_difficulty, aspects"
+                + " FROM activity_record_feedback_analysis WHERE record_id=?",
+            recordId);
+    assertThat(row.get("status")).isEqualTo("PENDING");
+    assertThat(row.get("attempts")).isEqualTo(1);
+    assertThat(row.get("reported_difficulty")).isNull();
+    assertThat(row.get("aspects")).isNull();
   }
 
   @Test

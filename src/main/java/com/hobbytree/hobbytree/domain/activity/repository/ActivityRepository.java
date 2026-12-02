@@ -71,17 +71,27 @@ public interface ActivityRepository extends JpaRepository<Activity, Long> {
   Optional<Activity> findForSaving(@Param("activityId") Long activityId);
 
   // #388: published activities in every stage the tree has already unlocked, for the
-  // next-activity AI's candidate list.
+  // next-activity AI's candidate list. Mirrors ActivityRecordStartService.start()'s own
+  // startability check (steps exist; every step has a title, an instruction and is required) -
+  // a candidate that would fail to start there must not be offered here either.
   @Query(
-      """
-      SELECT a.activityId AS activityId, hs.hobbyStageId AS stageId,
-             hs.stageNumber AS stageNumber, a.activityName AS title,
-             a.expectedTotalMinutes AS durationMinutes
-      FROM Activity a JOIN a.hobbyStage hs
-      WHERE hs.hobby.hobbyId = :hobbyId AND hs.stageNumber <= :maxStageNumber
-        AND a.reviewStatus = com.hobbytree.hobbytree.domain.activity.entity.ReviewStatus.PUBLISHED
-      ORDER BY hs.stageNumber ASC, a.activityId ASC
-      """)
+      value =
+          """
+          SELECT a.activity_id AS "activityId", hs.hobby_stage_id AS "stageId",
+                 hs.stage_number AS "stageNumber", a.activity_name AS "title",
+                 a.expected_total_minutes AS "durationMinutes"
+          FROM activities a JOIN hobby_stages hs ON hs.hobby_stage_id = a.hobby_stage_id
+          WHERE hs.hobby_id = :hobbyId AND hs.stage_number <= :maxStageNumber
+            AND a.review_status = 'PUBLISHED'
+            AND trim(a.activity_name) <> ''
+            AND EXISTS (SELECT 1 FROM activity_steps s WHERE s.activity_id = a.activity_id)
+            AND NOT EXISTS (
+              SELECT 1 FROM activity_steps s WHERE s.activity_id = a.activity_id
+                AND (s.title IS NULL OR trim(s.title) = '' OR s.is_required IS NOT TRUE
+                     OR trim(s.instruction) = ''))
+          ORDER BY hs.stage_number ASC, a.activity_id ASC
+          """,
+      nativeQuery = true)
   List<CandidateItem> findCandidatesUpToStage(
       @Param("hobbyId") Long hobbyId, @Param("maxStageNumber") short maxStageNumber);
 

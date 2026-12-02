@@ -43,6 +43,11 @@ public class NextActivityFeedbackAnalysisService {
             record.getNotDoneReason());
     try {
       var response = aiClient.analyze(request);
+      // A null element here would otherwise be stored as ANALYZED (terminal - the scheduler
+      // never retries it) and then blow up every later next-activities read for this tree, since
+      // NextActivityRecommendationService.aspects() rejects a null element via List.of().
+      if (response.aspects() != null && response.aspects().stream().anyMatch(a -> a == null))
+        throw new NextActivityAiException(NextActivityAiException.Reason.BAD_RESPONSE);
       writer.markAnalyzed(recordId, response);
     } catch (NextActivityAiException e) {
       log.warn(

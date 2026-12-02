@@ -34,6 +34,19 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
     assertThat(body.path("resume").isNull()).isTrue();
   }
 
+  // Mirrors ActivityRecordStartIntegrationTests.rejectsUncuratedEmptyAndAnyOptionalStepWithout
+  // FabricatingARecord(): a published activity with no steps is not actually startable and must
+  // never be offered as a candidate.
+  @Test
+  void aPublishedActivityWithNoStepsIsNotOfferedAsACandidate() throws Exception {
+    var f = fixture();
+    activityWithoutSteps(f.stage());
+    var body = result(get(f, "/api/v1/user-hobbies/" + f.tree() + "/next-activities"));
+    assertThat(body.path("status").asText()).isEqualTo("NO_CANDIDATES");
+    assertThat(body.path("selfGuided")).isEmpty();
+    verifyNoInteractions(ai);
+  }
+
   @Test
   void anInProgressRecordIsReturnedAsResumeWithoutCallingTheAi() throws Exception {
     var f = fixture();
@@ -164,6 +177,8 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
         HttpResponse.BodyHandlers.ofString());
   }
 
+  // Startable: one required step with a non-blank title and instruction, matching
+  // ActivityRecordStartService.start()'s own requirement for a brand-new start.
   private long activity(long stage) {
     long id =
         jdbc.queryForObject(
@@ -173,7 +188,21 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
             Long.class,
             stage,
             "na-test-" + UUID.randomUUID());
+    jdbc.update(
+        "INSERT INTO activity_steps(activity_id,step_number,title,instruction,is_required)"
+            + " VALUES(?,1,'TEST ONLY step','TEST ONLY instruction',true)",
+        id);
     return id;
+  }
+
+  private long activityWithoutSteps(long stage) {
+    return jdbc.queryForObject(
+        "INSERT INTO activities(hobby_stage_id,activity_code,activity_name,review_status,"
+            + "expected_total_minutes) VALUES(?,?,'TEST ONLY nextactivity not startable',"
+            + "'PUBLISHED',40) RETURNING activity_id",
+        Long.class,
+        stage,
+        "na-test-" + UUID.randomUUID());
   }
 
   private Fixture fixture() throws Exception {
