@@ -46,6 +46,46 @@ public interface ActivityRecordRepository extends JpaRepository<ActivityRecord, 
       "SELECT ar FROM ActivityRecord ar WHERE ar.userHobby.userHobbyId=:treeId AND ar.activityStatus=com.hobbytree.hobbytree.domain.tree.entity.ActivityStatus.IN_PROGRESS AND ar.deletedAt IS NULL")
   Optional<ActivityRecord> findInProgressForStart(@Param("treeId") Long treeId);
 
+  // #388: API-50 deletions drop out from :deletedAt IS NULL immediately - the next-activity AI
+  // profile call must never see a deleted record's feedback again.
+  @Query(
+      "SELECT ar.activityRecordId AS recordId, ar.finishedAt AS finishedAt FROM ActivityRecord ar"
+          + " WHERE ar.userHobby.userHobbyId = :treeId AND ar.deletedAt IS NULL"
+          + " AND ar.activityStatus <> com.hobbytree.hobbytree.domain.tree.entity.ActivityStatus.IN_PROGRESS")
+  List<FinishedRecord> findFinishedNotDeletedForProfile(@Param("treeId") Long treeId);
+
+  interface FinishedRecord {
+    Long getRecordId();
+
+    Instant getFinishedAt();
+  }
+
+  // Scalar projection, not the entity - safe to read after the query's own transaction closes
+  // (ar.activity.hobbyStage is otherwise lazy, which open-in-view:false would reject).
+  @Query(
+      """
+      SELECT ar.activity.activityId AS activityId, ar.activity.hobbyStage.hobbyStageId AS stageId,
+             ar.activity.hobbyStage.stageNumber AS stageNumber, ar.activity.activityName AS title,
+             ar.activity.expectedTotalMinutes AS durationMinutes
+      FROM ActivityRecord ar
+      WHERE ar.userHobby.userHobbyId = :treeId
+        AND ar.activityStatus = com.hobbytree.hobbytree.domain.tree.entity.ActivityStatus.IN_PROGRESS
+        AND ar.deletedAt IS NULL
+      """)
+  Optional<InProgressItem> findInProgressItemForNextActivities(@Param("treeId") Long treeId);
+
+  interface InProgressItem {
+    Long getActivityId();
+
+    Long getStageId();
+
+    short getStageNumber();
+
+    String getTitle();
+
+    Integer getDurationMinutes();
+  }
+
   @Query(
       """
       SELECT uh.userHobbyId AS userHobbyId,

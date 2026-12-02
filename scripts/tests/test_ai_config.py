@@ -18,6 +18,7 @@ SPEC.loader.exec_module(FETCH)
 VALIDATOR = FETCH.VALIDATOR
 SYNTHETIC_TOKEN = "test_only_" + "x" * 55
 SYNTHETIC_ITEM_TOKEN = "test_only_" + "y" * 55
+SYNTHETIC_NEXT_ACTIVITY_TOKEN = "test_only_" + "z" * 55
 PROPERTIES = {
     "recommendation.ai.enabled": "true",
     "recommendation.ai.base-url": "http://10.0.0.12:8000",
@@ -33,6 +34,11 @@ PROPERTIES = {
     "item-recommendation.ai.service-token": SYNTHETIC_ITEM_TOKEN,
     "item-recommendation.ai.connect-timeout": "2s",
     "item-recommendation.ai.request-timeout": "10s",
+    "next-activity.ai.enabled": "true",
+    "next-activity.ai.base-url": "http://10.0.0.12:8010",
+    "next-activity.ai.service-token": SYNTHETIC_NEXT_ACTIVITY_TOKEN,
+    "next-activity.ai.connect-timeout": "2s",
+    "next-activity.ai.request-timeout": "10s",
 }
 
 
@@ -65,9 +71,10 @@ class AiPropertiesTests(unittest.TestCase):
         VALIDATOR.validate_ai_properties(properties())
         VALIDATOR.validate_ai_properties(properties(**{
             "coach.ai.enabled": "false", "recommendation.ai.enabled": "false",
-            "item-recommendation.ai.enabled": "false",
+            "item-recommendation.ai.enabled": "false", "next-activity.ai.enabled": "false",
             "coach.ai.request-timeout": "120000ms", "recommendation.ai.request-timeout": "30s",
-            "item-recommendation.ai.request-timeout": "30s"}))
+            "item-recommendation.ai.request-timeout": "30s",
+            "next-activity.ai.request-timeout": "30s"}))
 
     def test_malformed_or_extra_properties_fail_without_echoing_values(self):
         """Reject syntax that Spring might interpret differently or as arbitrary settings."""
@@ -82,6 +89,7 @@ class AiPropertiesTests(unittest.TestCase):
                 VALIDATOR.validate_ai_properties(contents)
             self.assertNotIn(SYNTHETIC_TOKEN, str(error.exception))
             self.assertNotIn(SYNTHETIC_ITEM_TOKEN, str(error.exception))
+            self.assertNotIn(SYNTHETIC_NEXT_ACTIVITY_TOKEN, str(error.exception))
 
     def test_unsafe_origins_tokens_and_timeouts_fail(self):
         """Block public/metadata/credential origins and out-of-contract client settings."""
@@ -101,6 +109,14 @@ class AiPropertiesTests(unittest.TestCase):
                   for value in ("", "short", "x" * 129, "!" * 64)]
         cases += [("item-recommendation.ai.request-timeout", "31s"),
                   ("item-recommendation.ai.connect-timeout", "31s")]
+        next_activity_bad_urls = ["http://127.0.0.1:8010", "http://8.8.8.8:8010",
+                                  "http://10.0.0.12:8000", "https://10.0.0.12:8010",
+                                  "http://10.0.0.12:8010/path"]
+        cases += [("next-activity.ai.base-url", value) for value in next_activity_bad_urls]
+        cases += [("next-activity.ai.service-token", value)
+                  for value in ("", "short", "x" * 129, "!" * 64)]
+        cases += [("next-activity.ai.request-timeout", "31s"),
+                  ("next-activity.ai.connect-timeout", "31s")]
         for index, (key, value) in enumerate(cases):
             with self.subTest(case=index), self.assertRaises(ValueError):
                 VALIDATOR.validate_ai_properties(properties(**{key: value}))
@@ -114,7 +130,8 @@ class AiPropertiesTests(unittest.TestCase):
                     "coach.ai.enabled", "recommendation.ai.base-url",
                     "ITEM_RECOMMENDATION_AI_SERVICE_TOKEN", "ITEM_RECOMMENDATION_AI_ENABLED",
                     "item-recommendation.ai.base-url", "COACH_STT_ENABLED", "coach.stt.request-timeout",
-                    "COACH_STT_REQUESTTIMEOUT"):
+                    "COACH_STT_REQUESTTIMEOUT", "NEXT_ACTIVITY_AI_SERVICE_TOKEN",
+                    "NEXT_ACTIVITY_AI_ENABLED", "next-activity.ai.base-url"):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 VALIDATOR.validate_runtime(dict(settings, **{key: "sentinel"}))
 

@@ -208,7 +208,8 @@ class ComposeNormalization(unittest.TestCase):
 class Settings(Files):
     def test_stt_staging_preserves_all_existing_values_and_disables(self):
         lines = []
-        for prefix, port in [('recommendation', 8000), ('coach', 8003), ('item-recommendation', 8001)]:
+        for prefix, port in [('recommendation', 8000), ('coach', 8003), ('item-recommendation', 8001),
+                              ('next-activity', 8010)]:
             lines += [f'{prefix}.ai.enabled=true', f'{prefix}.ai.base-url=http://10.1.2.3:{port}',
                       f'{prefix}.ai.connect-timeout=2s', f'{prefix}.ai.request-timeout=10s']
             if prefix != 'recommendation':
