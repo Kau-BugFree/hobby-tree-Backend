@@ -13,6 +13,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ActivityRecordRepository extends JpaRepository<ActivityRecord, Long> {
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT ar FROM ActivityRecord ar WHERE ar.activityRecordId = :recordId")
+  Optional<ActivityRecord> findForFeedbackAnalysis(@Param("recordId") Long recordId);
+
   @Query(
       """
       SELECT ar FROM ActivityRecord ar JOIN FETCH ar.activity

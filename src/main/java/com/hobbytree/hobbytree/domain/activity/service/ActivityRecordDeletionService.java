@@ -7,6 +7,7 @@ import com.hobbytree.hobbytree.domain.activity.repository.ActivityRecordDeletion
 import com.hobbytree.hobbytree.domain.auth.code.AuthErrorCode;
 import com.hobbytree.hobbytree.domain.auth.exception.AuthException;
 import com.hobbytree.hobbytree.domain.hobby.dto.ApiStageNumber;
+import com.hobbytree.hobbytree.domain.nextactivity.repository.ActivityRecordFeedbackAnalysisRepository;
 import com.hobbytree.hobbytree.domain.tree.entity.UserHobby;
 import com.hobbytree.hobbytree.domain.tree.repository.UserHobbyRepository;
 import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
@@ -24,6 +25,7 @@ public class ActivityRecordDeletionService {
   private final UserHobbyRepository trees;
   private final ActivityRecordDeletionRepository records;
   private final ActivityRecordCompletionRepository growth;
+  private final ActivityRecordFeedbackAnalysisRepository feedbackAnalyses;
   private final ObjectMapper mapper;
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -56,6 +58,7 @@ public class ActivityRecordDeletionService {
               .receipt(recordId)
               .orElseThrow(
                   () -> new ProjectException(ActivityRecordErrorCode.DELETION_INCONSISTENT));
+      feedbackAnalyses.discardForRecord(recordId);
       return ActivityRecordStorageV1.readReceipt(
           mapper, receipt, DeleteActivityRecordResponse.class);
     }
@@ -97,6 +100,8 @@ public class ActivityRecordDeletionService {
     }
     trees.flush();
     var at = records.markDeleted(recordId);
+    // The record lock also orders analysis start/result writes. No HTTP call holds this lock.
+    feedbackAnalyses.discardForRecord(recordId);
     var response =
         new DeleteActivityRecordResponse(
             recordId,

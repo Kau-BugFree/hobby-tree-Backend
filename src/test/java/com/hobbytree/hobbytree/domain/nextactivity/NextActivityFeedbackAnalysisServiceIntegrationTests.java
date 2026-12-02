@@ -4,24 +4,123 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.hobbytree.hobbytree.domain.activity.service.ActivityRecordDeletionService;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAiClient;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAiException;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAnalyzeResponse;
+import com.hobbytree.hobbytree.domain.nextactivity.service.NextActivityFeedbackAnalysisScheduler;
 import com.hobbytree.hobbytree.domain.nextactivity.service.NextActivityFeedbackAnalysisService;
 import com.hobbytree.hobbytree.support.IntegrationTestSupport;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @EnabledIfEnvironmentVariable(named = "AUTH_INTEGRATION_TEST", matches = "true")
 class NextActivityFeedbackAnalysisServiceIntegrationTests extends IntegrationTestSupport {
   @MockitoBean private NextActivityAiClient ai;
+  @MockitoBean private NextActivityFeedbackAnalysisScheduler feedbackAnalysisScheduler;
   @Autowired private NextActivityFeedbackAnalysisService service;
+  @Autowired private ActivityRecordDeletionService deletion;
+
+  @Test
+  void deletionCommitsWithoutWaitingForAnInflightSuccessfulAnalysis() throws Exception {
+    deleteDuringAnalysis(false);
+  }
+
+  @Test
+  void deletionCommitsWithoutWaitingForAnInflightFailedAnalysisAndPreventsRetry() throws Exception {
+    deleteDuringAnalysis(true);
+  }
+
+  private void deleteDuringAnalysis(boolean fail) throws Exception {
+    long recordId = record("NOT_DONE");
+    queuePending(recordId);
+    long owner = owner(recordId);
+    var entered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    when(ai.analyze(notNull()))
+        .thenAnswer(
+            invocation -> {
+              assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+              entered.countDown();
+              assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+              if (fail)
+                throw new NextActivityAiException(NextActivityAiException.Reason.UNAVAILABLE);
+              return new NextActivityAnalyzeResponse(recordId, "HARD", List.of());
+            });
+
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      var analysis = executor.submit(() -> service.analyzeOne(recordId));
+      try {
+        assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+        var deleted = executor.submit(() -> deletion.delete(owner, recordId));
+        var receipt = deleted.get(5, TimeUnit.SECONDS);
+        assertNoAnalysis(recordId);
+        assertThat(deletion.delete(owner, recordId)).isEqualTo(receipt);
+      } finally {
+        release.countDown();
+      }
+      analysis.get(10, TimeUnit.SECONDS);
+    }
+    assertNoAnalysis(recordId);
+    service.analyzeOne(recordId);
+    verify(ai, times(1)).analyze(notNull());
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT feedback_memo FROM activity_records WHERE activity_record_id=?",
+                String.class,
+                recordId))
+        .isEqualTo("TEST ONLY memo");
+  }
+
+  @Test
+  void deletingAlreadyAnalyzedRecordRemovesDerivedAnalysisAndDoesNotSendItAgain() throws Exception {
+    long recordId = record("NOT_DONE");
+    queuePending(recordId);
+    when(ai.analyze(notNull()))
+        .thenReturn(new NextActivityAnalyzeResponse(recordId, "HARD", List.of()));
+    service.analyzeOne(recordId);
+    deletion.delete(owner(recordId), recordId);
+    assertNoAnalysis(recordId);
+    service.analyzeOne(recordId);
+    verify(ai, times(1)).analyze(notNull());
+  }
+
+  @Test
+  void deletionBeforeAnalysisStartPreventsTheCall() throws Exception {
+    long recordId = record("NOT_DONE");
+    queuePending(recordId);
+    deletion.delete(owner(recordId), recordId);
+    service.analyzeOne(recordId);
+    assertNoAnalysis(recordId);
+    verifyNoInteractions(ai);
+  }
+
+  private long owner(long recordId) {
+    return jdbc.queryForObject(
+        "SELECT uh.user_id FROM user_hobbies uh JOIN activity_records ar"
+            + " ON ar.user_hobby_id=uh.user_hobby_id WHERE ar.activity_record_id=?",
+        Long.class,
+        recordId);
+  }
+
+  private void assertNoAnalysis(long recordId) {
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM activity_record_feedback_analysis WHERE record_id=?",
+                Integer.class,
+                recordId))
+        .isZero();
+  }
 
   @Test
   void aSuccessfulCallMarksTheRowAnalyzedWithTheAiResult() throws Exception {
@@ -130,7 +229,12 @@ class NextActivityFeedbackAnalysisServiceIntegrationTests extends IntegrationTes
   }
 
   private long record() throws Exception {
+    return record("COMPLETED");
+  }
+
+  private long record(String status) throws Exception {
     long owner = resultLogin();
+    jdbc.update("UPDATE users SET account_status='ACTIVE' WHERE user_id=?", owner);
     long hobby =
         jdbc.queryForObject(
             "INSERT INTO hobbies(hobby_code,hobby_name,is_supported,indoor_outdoor,thumbnail_url)"
@@ -161,11 +265,12 @@ class NextActivityFeedbackAnalysisServiceIntegrationTests extends IntegrationTes
     return jdbc.queryForObject(
         "INSERT INTO activity_records(user_hobby_id,activity_id,activity_status,"
             + "satisfaction,perceived_difficulty,feedback_memo,finished_at)"
-            + " VALUES(?,?,'COMPLETED',4,'APPROPRIATE','TEST ONLY memo',now())"
+            + " VALUES(?,?,?,4,'APPROPRIATE','TEST ONLY memo',now())"
             + " RETURNING activity_record_id",
         Long.class,
         tree,
-        activity);
+        activity,
+        status);
   }
 
   private long resultLogin() throws Exception {
