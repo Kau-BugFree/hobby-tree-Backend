@@ -130,6 +130,11 @@ public class NextActivityRecommendationService {
             profile.groupPreferences(),
             profile.preferredDifficulty());
     NextActivityRankResponse ranked = aiClient.rank(rankRequest);
+    // A structurally valid-but-wrong 200 (null items list, a null element, or a null id inside
+    // one) must fail closed here rather than NPE past the only catch this read path has.
+    if (ranked.items() == null
+        || ranked.items().stream().anyMatch(item -> item == null || item.activityId() == null))
+      throw new NextActivityAiException(NextActivityAiException.Reason.BAD_RESPONSE);
 
     var byId = new HashMap<Long, CandidateItem>();
     for (var candidate : candidates) byId.put(candidate.getActivityId(), candidate);

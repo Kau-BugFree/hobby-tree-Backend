@@ -20,9 +20,7 @@ public class NextActivityFeedbackAnalysisScheduler {
   private final NextActivityFeedbackAnalysisService service;
   private final Clock clock;
 
-  // Externalized so tests can push this far out and deterministically avoid a stray tick
-  // racing their own assertions on a row they just queued.
-  @Scheduled(fixedDelayString = "${next-activity.feedback-analysis.interval-ms:60000}")
+  @Scheduled(fixedDelay = 60_000)
   public void analyzePending() {
     var due =
         analyses.findTop50ByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(

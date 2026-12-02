@@ -45,4 +45,10 @@ class ActivityRecordFeedbackAnalysisWriter {
               analysis.retryAfter(clock.instant().plusSeconds(backoffSeconds));
             });
   }
+
+  @Transactional
+  public void discardPending(Long recordId) {
+    // findById-then-delete: deleteById throws if another caller already removed the row.
+    analyses.findById(recordId).ifPresent(analyses::delete);
+  }
 }

@@ -67,6 +67,32 @@ class NextActivityFeedbackAnalysisServiceIntegrationTests extends IntegrationTes
         .isAfter(Instant.now());
   }
 
+  // API-50 soft-deletes (sets deletedAt) rather than removing the row or cascading the pending
+  // analysis away; a deleted record's retained feedback must never reach the AI.
+  @Test
+  void aSoftDeletedRecordDiscardsThePendingRowWithoutCallingTheAi() throws Exception {
+    long recordId = record();
+    queuePending(recordId);
+    jdbc.update(
+        "WITH upd AS (UPDATE activity_records SET deleted_at=now()"
+            + " WHERE activity_record_id=? RETURNING deleted_at)"
+            + " INSERT INTO activity_record_deletions(record_id,deleted_at,growth_action,"
+            + "growth_before,growth_after,response_payload)"
+            + " SELECT ?,deleted_at,'NONE','{}'::jsonb,'{}'::jsonb,'{}'::jsonb FROM upd",
+        recordId,
+        recordId);
+
+    service.analyzeOne(recordId);
+
+    verifyNoInteractions(ai);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM activity_record_feedback_analysis WHERE record_id=?",
+                Integer.class,
+                recordId))
+        .isZero();
+  }
+
   private void queuePending(long recordId) {
     jdbc.update(
         "INSERT INTO activity_record_feedback_analysis(record_id, status, attempts,"

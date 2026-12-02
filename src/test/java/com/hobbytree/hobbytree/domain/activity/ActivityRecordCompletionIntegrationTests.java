@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.hobbytree.hobbytree.domain.activity.repository.ActivityCompletionReceiptRepository;
 import com.hobbytree.hobbytree.domain.experience.service.ExperienceAttendanceService;
+import com.hobbytree.hobbytree.domain.nextactivity.service.NextActivityFeedbackAnalysisScheduler;
 import com.hobbytree.hobbytree.support.IntegrationTestSupport;
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -22,21 +23,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.node.ObjectNode;
 
 @EnabledIfEnvironmentVariable(named = "AUTH_INTEGRATION_TEST", matches = "true")
-// next-activity.feedback-analysis.interval-ms: keeps NextActivityFeedbackAnalysisScheduler's
-// shared-context tick from racing queuesNextActivityFeedbackAnalysisExactlyOnceEvenOnReplay's
-// own assertion on the row it just queued.
-@TestPropertySource(
-    properties = {
-      "spring.jpa.open-in-view=false",
-      "next-activity.feedback-analysis.interval-ms=3600000"
-    })
+@TestPropertySource(properties = "spring.jpa.open-in-view=false")
 class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
   @MockitoSpyBean private ActivityCompletionReceiptRepository receipts;
   @Autowired private ExperienceAttendanceService attendances;
+  // Replaces the real @Scheduled bean with a no-op: queuesNextActivityFeedbackAnalysisExactlyOnce
+  // EvenOnReplay asserts a freshly-queued row is still untouched, and only removing the bean from
+  // the scheduling trigger entirely - not just spacing its ticks out - guarantees that regardless
+  // of how long this shared context has been up or how slow a given CI run is.
+  @MockitoBean private NextActivityFeedbackAnalysisScheduler feedbackAnalysisScheduler;
 
   @Test
   void completesWithFeedbackOneCreditAndStoredServerTime() throws Exception {

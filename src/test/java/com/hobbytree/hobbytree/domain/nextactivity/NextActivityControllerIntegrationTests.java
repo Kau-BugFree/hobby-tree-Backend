@@ -94,6 +94,20 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
     assertThat(body.path("selfGuided")).isEmpty();
   }
 
+  // A structurally valid HTTP 200 with a null items list (or a null element inside it) must
+  // degrade to AI_UNAVAILABLE, not throw a 500 past the only catch this read path has.
+  @Test
+  void aNullItemsListFromAiDegradesToAiUnavailableInsteadOfFailing() throws Exception {
+    var f = fixture();
+    long activity = activity(f.stage());
+    when(ai.profile(notNull())).thenReturn(new NextActivityProfileResponse(List.of(), null, null));
+    when(ai.rank(notNull())).thenReturn(new NextActivityRankResponse("RECOMMENDED", null));
+    var body = result(get(f, "/api/v1/user-hobbies/" + f.tree() + "/next-activities"));
+    assertThat(body.path("status").asText()).isEqualTo("AI_UNAVAILABLE");
+    assertThat(body.path("recommended")).isEmpty();
+    assertThat(body.path("selfGuided").path(0).path("activityId").asLong()).isEqualTo(activity);
+  }
+
   // API-50: a soft-deleted record's feedback must drop out of the AI profile call immediately,
   // even though the record and its ANALYZED feedback_analysis row both still physically exist.
   @Test

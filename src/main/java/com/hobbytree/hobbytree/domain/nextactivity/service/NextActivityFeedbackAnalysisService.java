@@ -25,9 +25,14 @@ public class NextActivityFeedbackAnalysisService {
   @Transactional(propagation = Propagation.NEVER)
   public void analyzeOne(Long recordId) {
     var record = records.findById(recordId).orElse(null);
-    // The record was deleted (API-50 cascades the analysis row too) between queueing and this
-    // attempt; nothing left to analyze.
     if (record == null) return;
+    // API-50 soft-deletes (sets deletedAt); it does not remove the row or cascade the pending
+    // analysis row away. A deleted record's feedback must never reach the AI, and there is
+    // nothing left to retry for it.
+    if (record.getDeletedAt() != null) {
+      writer.discardPending(recordId);
+      return;
+    }
     var request =
         new NextActivityAnalyzeRequest(
             recordId,
