@@ -1,7 +1,10 @@
 package com.hobbytree.hobbytree.domain.nextactivity.service;
 
+import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAnalyzeRequest;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAnalyzeResponse;
+import com.hobbytree.hobbytree.domain.nextactivity.entity.ActivityRecordFeedbackAnalysis.Status;
 import com.hobbytree.hobbytree.domain.nextactivity.repository.ActivityRecordFeedbackAnalysisRepository;
+import com.hobbytree.hobbytree.domain.tree.repository.ActivityRecordRepository;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -18,11 +21,41 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 class ActivityRecordFeedbackAnalysisWriter {
   private final ActivityRecordFeedbackAnalysisRepository analyses;
+  private final ActivityRecordRepository records;
   private final ObjectMapper mapper;
   private final Clock clock;
 
+  // This short transaction is the analysis-start boundary. If deletion wins the record lock,
+  // no request is prepared. If preparation wins, deletion does not wait for the HTTP call;
+  // any later result/retry is discarded. Do not move the network call into this transaction.
+  @Transactional
+  public NextActivityAnalyzeRequest prepare(Long recordId) {
+    var record = records.findForFeedbackAnalysis(recordId).orElse(null);
+    if (record == null || record.getDeletedAt() != null) {
+      analyses.discardForRecord(recordId);
+      return null;
+    }
+    var analysis = analyses.findById(recordId).orElse(null);
+    if (analysis == null || analysis.getStatus() != Status.PENDING) return null;
+    return new NextActivityAnalyzeRequest(
+        recordId,
+        record.getActivityStatus().name(),
+        record.getSatisfaction() == null ? null : record.getSatisfaction().intValue(),
+        record.getPerceivedDifficulty(),
+        record.getFeedbackMemo(),
+        record.getNotDoneReason());
+  }
+
+  private boolean discardIfDeleted(Long recordId) {
+    var record = records.findForFeedbackAnalysis(recordId).orElse(null);
+    if (record != null && record.getDeletedAt() == null) return false;
+    analyses.discardForRecord(recordId);
+    return true;
+  }
+
   @Transactional
   public void markAnalyzed(Long recordId, NextActivityAnalyzeResponse response) {
+    if (discardIfDeleted(recordId)) return;
     analyses
         .findById(recordId)
         .ifPresent(
@@ -35,6 +68,7 @@ class ActivityRecordFeedbackAnalysisWriter {
 
   @Transactional
   public void scheduleRetry(Long recordId) {
+    if (discardIfDeleted(recordId)) return;
     analyses
         .findById(recordId)
         .ifPresent(
@@ -44,11 +78,5 @@ class ActivityRecordFeedbackAnalysisWriter {
               long backoffSeconds = Math.min(3600, 30L << Math.min(analysis.getAttempts(), 6));
               analysis.retryAfter(clock.instant().plusSeconds(backoffSeconds));
             });
-  }
-
-  @Transactional
-  public void discardPending(Long recordId) {
-    // findById-then-delete: deleteById throws if another caller already removed the row.
-    analyses.findById(recordId).ifPresent(analyses::delete);
   }
 }
