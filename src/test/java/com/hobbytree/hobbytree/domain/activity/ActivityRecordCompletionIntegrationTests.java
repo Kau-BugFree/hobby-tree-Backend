@@ -74,6 +74,24 @@ class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
         .isTrue();
   }
 
+  // #388: completion queues the next-activity AI feedback analysis for the scheduler, exactly
+  // once per record, regardless of how many times the same completion request replays.
+  @Test
+  void queuesNextActivityFeedbackAnalysisExactlyOnceEvenOnReplay() throws Exception {
+    var f = fixture(3);
+    ready(f);
+    var request = body("COMPLETED", 2);
+    assertThat(complete(f, request).statusCode()).isEqualTo(200);
+    assertThat(complete(f, request).statusCode()).isEqualTo(200); // same request, replayed
+    var rows =
+        jdbc.queryForList(
+            "SELECT status, attempts FROM activity_record_feedback_analysis WHERE record_id=?",
+            f.record());
+    assertThat(rows).hasSize(1);
+    assertThat(rows.getFirst().get("status")).isEqualTo("PENDING");
+    assertThat(rows.getFirst().get("attempts")).isEqualTo(0);
+  }
+
   @Test
   void usesConfiguredThresholdAndKeepsBucketBasedTreeReadsConsistent() throws Exception {
     var f = fixture(2);

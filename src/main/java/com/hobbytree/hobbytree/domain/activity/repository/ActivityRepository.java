@@ -70,6 +70,33 @@ public interface ActivityRepository extends JpaRepository<Activity, Long> {
   @Query("select a from Activity a where a.activityId = :activityId")
   Optional<Activity> findForSaving(@Param("activityId") Long activityId);
 
+  // #388: published activities in every stage the tree has already unlocked, for the
+  // next-activity AI's candidate list.
+  @Query(
+      """
+      SELECT a.activityId AS activityId, hs.hobbyStageId AS stageId,
+             hs.stageNumber AS stageNumber, a.activityName AS title,
+             a.expectedTotalMinutes AS durationMinutes
+      FROM Activity a JOIN a.hobbyStage hs
+      WHERE hs.hobby.hobbyId = :hobbyId AND hs.stageNumber <= :maxStageNumber
+        AND a.reviewStatus = com.hobbytree.hobbytree.domain.activity.entity.ReviewStatus.PUBLISHED
+      ORDER BY hs.stageNumber ASC, a.activityId ASC
+      """)
+  List<CandidateItem> findCandidatesUpToStage(
+      @Param("hobbyId") Long hobbyId, @Param("maxStageNumber") short maxStageNumber);
+
+  interface CandidateItem {
+    Long getActivityId();
+
+    Long getStageId();
+
+    short getStageNumber();
+
+    String getTitle();
+
+    Integer getDurationMinutes();
+  }
+
   // API-16's "입문 활동 기준 요약값": the published activity in each hobby's stage 0
   // (lowest activityId wins per hobby, picked in HobbyService). Ordering here, not a
   // GROUP BY, because an activity has no single "first" column to aggregate on besides
