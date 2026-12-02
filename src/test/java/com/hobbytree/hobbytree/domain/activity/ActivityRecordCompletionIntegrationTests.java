@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.hobbytree.hobbytree.domain.activity.repository.ActivityCompletionReceiptRepository;
 import com.hobbytree.hobbytree.domain.experience.service.ExperienceAttendanceService;
+import com.hobbytree.hobbytree.domain.nextactivity.service.NextActivityFeedbackAnalysisScheduler;
 import com.hobbytree.hobbytree.support.IntegrationTestSupport;
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -30,6 +32,11 @@ import tools.jackson.databind.node.ObjectNode;
 class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
   @MockitoSpyBean private ActivityCompletionReceiptRepository receipts;
   @Autowired private ExperienceAttendanceService attendances;
+  // Replaces the real @Scheduled bean with a no-op: queuesNextActivityFeedbackAnalysisExactlyOnce
+  // EvenOnReplay asserts a freshly-queued row is still untouched, and only removing the bean from
+  // the scheduling trigger entirely - not just spacing its ticks out - guarantees that regardless
+  // of how long this shared context has been up or how slow a given CI run is.
+  @MockitoBean private NextActivityFeedbackAnalysisScheduler feedbackAnalysisScheduler;
 
   @Test
   void completesWithFeedbackOneCreditAndStoredServerTime() throws Exception {
@@ -72,6 +79,24 @@ class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
                 .path("currentActivityRecord")
                 .isNull())
         .isTrue();
+  }
+
+  // #388: completion queues the next-activity AI feedback analysis for the scheduler, exactly
+  // once per record, regardless of how many times the same completion request replays.
+  @Test
+  void queuesNextActivityFeedbackAnalysisExactlyOnceEvenOnReplay() throws Exception {
+    var f = fixture(3);
+    ready(f);
+    var request = body("COMPLETED", 2);
+    assertThat(complete(f, request).statusCode()).isEqualTo(200);
+    assertThat(complete(f, request).statusCode()).isEqualTo(200); // same request, replayed
+    var rows =
+        jdbc.queryForList(
+            "SELECT status, attempts FROM activity_record_feedback_analysis WHERE record_id=?",
+            f.record());
+    assertThat(rows).hasSize(1);
+    assertThat(rows.getFirst().get("status")).isEqualTo("PENDING");
+    assertThat(rows.getFirst().get("attempts")).isEqualTo(0);
   }
 
   @Test
