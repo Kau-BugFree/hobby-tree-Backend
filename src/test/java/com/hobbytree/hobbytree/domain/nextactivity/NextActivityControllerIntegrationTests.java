@@ -34,6 +34,24 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
     assertThat(body.path("resume").isNull()).isTrue();
   }
 
+  @Test
+  void unsupportedHobbyOffersNeitherRecommendationsNorSelfGuidedCandidates() throws Exception {
+    var f = fixture();
+    activity(f.stage());
+    jdbc.update(
+        "UPDATE hobbies SET is_supported=false WHERE hobby_id="
+            + "(SELECT hobby_id FROM hobby_stages WHERE hobby_stage_id=?)",
+        f.stage());
+
+    var body = result(get(f, "/api/v1/user-hobbies/" + f.tree() + "/next-activities"));
+
+    assertThat(body.path("status").asText()).isEqualTo("NO_CANDIDATES");
+    assertThat(body.path("recommended")).isEmpty();
+    assertThat(body.path("selfGuided")).isEmpty();
+    assertThat(body.path("resume").isNull()).isTrue();
+    verifyNoInteractions(ai);
+  }
+
   // Mirrors ActivityRecordStartIntegrationTests.rejectsUncuratedEmptyAndAnyOptionalStepWithout
   // FabricatingARecord(): a published activity with no steps is not actually startable and must
   // never be offered as a candidate.
