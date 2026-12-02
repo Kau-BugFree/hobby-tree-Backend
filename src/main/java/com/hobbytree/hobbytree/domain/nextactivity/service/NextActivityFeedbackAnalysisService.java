@@ -2,8 +2,6 @@ package com.hobbytree.hobbytree.domain.nextactivity.service;
 
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAiClient;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAiException;
-import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAnalyzeRequest;
-import com.hobbytree.hobbytree.domain.tree.repository.ActivityRecordRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -18,29 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class NextActivityFeedbackAnalysisService {
-  private final ActivityRecordRepository records;
   private final NextActivityAiClient aiClient;
   private final ActivityRecordFeedbackAnalysisWriter writer;
 
   @Transactional(propagation = Propagation.NEVER)
   public void analyzeOne(Long recordId) {
-    var record = records.findById(recordId).orElse(null);
-    if (record == null) return;
-    // API-50 soft-deletes (sets deletedAt); it does not remove the row or cascade the pending
-    // analysis row away. A deleted record's feedback must never reach the AI, and there is
-    // nothing left to retry for it.
-    if (record.getDeletedAt() != null) {
-      writer.discardPending(recordId);
-      return;
-    }
-    var request =
-        new NextActivityAnalyzeRequest(
-            recordId,
-            record.getActivityStatus().name(),
-            record.getSatisfaction() == null ? null : record.getSatisfaction().intValue(),
-            record.getPerceivedDifficulty(),
-            record.getFeedbackMemo(),
-            record.getNotDoneReason());
+    var request = writer.prepare(recordId);
+    if (request == null) return;
     try {
       var response = aiClient.analyze(request);
       // A null element here would otherwise be stored as ANALYZED (terminal - the scheduler
