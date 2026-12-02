@@ -116,4 +116,20 @@ class NextActivityFeedbackAnalysisServiceIntegrationTests extends IntegrationTes
   private long resultLogin() throws Exception {
     return result(login()).path("userId").asLong();
   }
+
+  @Override
+  protected void cleanupSeededHobbies(long userId) {
+    jdbc.update(
+        "DELETE FROM user_hobbies WHERE hobby_id IN"
+            + " (SELECT hobby_id FROM hobbies WHERE hobby_code LIKE 'na-test-%')");
+    jdbc.update(
+        "DELETE FROM activities WHERE hobby_stage_id IN"
+            + " (SELECT hs.hobby_stage_id FROM hobby_stages hs JOIN hobbies h"
+            + " ON h.hobby_id=hs.hobby_id WHERE h.hobby_code LIKE 'na-test-%')");
+    jdbc.update(
+        "DELETE FROM hobby_stages WHERE hobby_id IN"
+            + " (SELECT hobby_id FROM hobbies WHERE hobby_code LIKE 'na-test-%')");
+    jdbc.update("DELETE FROM hobbies WHERE hobby_code LIKE 'na-test-%'");
+    super.cleanupSeededHobbies(userId);
+  }
 }

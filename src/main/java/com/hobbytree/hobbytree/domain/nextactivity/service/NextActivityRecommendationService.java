@@ -2,6 +2,8 @@ package com.hobbytree.hobbytree.domain.nextactivity.service;
 
 import com.hobbytree.hobbytree.domain.activity.repository.ActivityRepository;
 import com.hobbytree.hobbytree.domain.activity.repository.ActivityRepository.CandidateItem;
+import com.hobbytree.hobbytree.domain.auth.code.AuthErrorCode;
+import com.hobbytree.hobbytree.domain.auth.exception.AuthException;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAiClient;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAiException;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAnalyzeResponse;
@@ -18,6 +20,8 @@ import com.hobbytree.hobbytree.domain.tree.entity.TreeStatus;
 import com.hobbytree.hobbytree.domain.tree.repository.ActivityRecordRepository;
 import com.hobbytree.hobbytree.domain.tree.repository.ActivityRecordRepository.FinishedRecord;
 import com.hobbytree.hobbytree.domain.tree.repository.UserHobbyRepository;
+import com.hobbytree.hobbytree.domain.user.entity.AccountStatus;
+import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
 import com.hobbytree.hobbytree.global.exception.ProjectException;
 import java.util.HashMap;
 import java.util.List;
@@ -36,6 +40,7 @@ import tools.jackson.databind.ObjectMapper;
 public class NextActivityRecommendationService {
   private static final int MAX_RECOMMENDED = 2;
 
+  private final UserRepository users;
   private final UserHobbyRepository trees;
   private final ActivityRecordRepository records;
   private final ActivityRepository activities;
@@ -44,6 +49,7 @@ public class NextActivityRecommendationService {
   private final ObjectMapper mapper;
 
   public NextActivitiesResponse nextActivities(Long userId, Long userHobbyId) {
+    requireOnboardedUser(userId);
     var tree =
         trees
             .findOwnedByIdWithHobby(userHobbyId, userId)
@@ -127,17 +133,17 @@ public class NextActivityRecommendationService {
 
     var byId = new HashMap<Long, CandidateItem>();
     for (var candidate : candidates) byId.put(candidate.getActivityId(), candidate);
+    // Every id the AI returns must be one we actually offered it; an id outside that set is a
+    // broken AI response, not a legitimate "nothing to recommend" - treat it as a failure so it
+    // degrades to AI_UNAVAILABLE/self-guided browsing instead of silently dropping the bad id.
+    if (ranked.items().stream().anyMatch(item -> !byId.containsKey(item.activityId())))
+      throw new NextActivityAiException(NextActivityAiException.Reason.BAD_RESPONSE);
     var recommendedIds =
         ranked.items().stream()
             .limit(MAX_RECOMMENDED)
             .map(NextActivityRankResponse.Item::activityId)
             .toList();
-    var recommended =
-        recommendedIds.stream()
-            .map(byId::get)
-            .filter(java.util.Objects::nonNull)
-            .map(this::toItem)
-            .toList();
+    var recommended = recommendedIds.stream().map(byId::get).map(this::toItem).toList();
     var selfGuided =
         candidates.stream()
             .filter(c -> !recommendedIds.contains(c.getActivityId()))
@@ -180,6 +186,16 @@ public class NextActivityRecommendationService {
     var parsed =
         mapper.readValue(analysis.getAspects(), NextActivityAnalyzeResponse.Aspect[].class);
     return parsed == null ? List.of() : List.of(parsed);
+  }
+
+  // Matches UserHobbyService's roadmap()/detail() convention for this read path: an invalid or
+  // not-yet-onboarded session is rejected before any tree lookup, same as sibling GET endpoints.
+  private void requireOnboardedUser(Long userId) {
+    if (userId == null) throw new AuthException(AuthErrorCode.ACCESS_TOKEN);
+    var user =
+        users.findById(userId).orElseThrow(() -> new AuthException(AuthErrorCode.ACCESS_TOKEN));
+    if (user.getAccountStatus() == AccountStatus.PENDING_ONBOARDING)
+      throw new AuthException(AuthErrorCode.ONBOARDING_INCOMPLETE);
   }
 
   private NextActivitiesResponse.Item toItem(CandidateItem c) {

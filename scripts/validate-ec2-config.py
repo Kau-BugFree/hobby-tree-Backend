@@ -95,7 +95,8 @@ def validate_runtime(settings):
 def validate_ai_environment(settings):
     """Keep AI configuration in the protected file, including relaxed-binding aliases."""
     if any(re.sub(r"[_.-]", "", key).lower().startswith(
-               ("coachai", "coachstt", "recommendationai", "itemrecommendationai"))
+               ("coachai", "coachstt", "recommendationai", "itemrecommendationai",
+                "nextactivityai"))
            for key in settings):
         raise ValueError("AI environment overrides are disabled; use the protected AI file")
 

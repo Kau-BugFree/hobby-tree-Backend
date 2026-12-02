@@ -26,7 +26,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.node.ObjectNode;
 
 @EnabledIfEnvironmentVariable(named = "AUTH_INTEGRATION_TEST", matches = "true")
-@TestPropertySource(properties = "spring.jpa.open-in-view=false")
+// next-activity.feedback-analysis.interval-ms: keeps NextActivityFeedbackAnalysisScheduler's
+// shared-context tick from racing queuesNextActivityFeedbackAnalysisExactlyOnceEvenOnReplay's
+// own assertion on the row it just queued.
+@TestPropertySource(
+    properties = {
+      "spring.jpa.open-in-view=false",
+      "next-activity.feedback-analysis.interval-ms=3600000"
+    })
 class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
   @MockitoSpyBean private ActivityCompletionReceiptRepository receipts;
   @Autowired private ExperienceAttendanceService attendances;

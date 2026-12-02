@@ -62,8 +62,12 @@ public class NextActivityAiClient {
       if (response.statusCode() != 200)
         throw new NextActivityAiException(NextActivityAiException.Reason.BAD_RESPONSE);
       try {
-        return mapper.readValue(response.body(), responseType);
+        var result = mapper.readValue(response.body(), responseType);
+        if (result == null)
+          throw new NextActivityAiException(NextActivityAiException.Reason.BAD_RESPONSE);
+        return result;
       } catch (RuntimeException invalid) {
+        if (invalid instanceof NextActivityAiException failure) throw failure;
         throw new NextActivityAiException(NextActivityAiException.Reason.BAD_RESPONSE);
       }
     } catch (TimeoutException e) {

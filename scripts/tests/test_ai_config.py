@@ -130,7 +130,8 @@ class AiPropertiesTests(unittest.TestCase):
                     "coach.ai.enabled", "recommendation.ai.base-url",
                     "ITEM_RECOMMENDATION_AI_SERVICE_TOKEN", "ITEM_RECOMMENDATION_AI_ENABLED",
                     "item-recommendation.ai.base-url", "COACH_STT_ENABLED", "coach.stt.request-timeout",
-                    "COACH_STT_REQUESTTIMEOUT"):
+                    "COACH_STT_REQUESTTIMEOUT", "NEXT_ACTIVITY_AI_SERVICE_TOKEN",
+                    "NEXT_ACTIVITY_AI_ENABLED", "next-activity.ai.base-url"):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 VALIDATOR.validate_runtime(dict(settings, **{key: "sentinel"}))
 
