@@ -35,6 +35,16 @@
 | `item-recommendation.ai.connect-timeout` | `2s` |
 | `item-recommendation.ai.request-timeout` | `10s`, 최대 `30s` |
 
+기본 14개 키에는 STT 설정 2개와 다음 활동 추천 설정 5개를 각각 독립적으로 추가할 수 있다. 따라서 14·16·19·21개 조합을 지원한다. 다음 활동 추천을 사용하려면 `next-activity.ai.` 아래의 다섯 키를 모두 제공한다.
+
+| 키 접미사 | 값 |
+| --- | --- |
+| `enabled` | `true` 또는 `false` |
+| `base-url` | 승인된 RFC1918 IPv4의 `http://주소:8010` |
+| `service-token` | 다음 활동 추천기 전용 64–128자리 URL-safe 토큰 |
+| `connect-timeout` | 예시 `2s` |
+| `request-timeout` | 예시 `10s`, 최대 `30s` |
+
 timeout은 양의 정수 `ms`/`s` 단위이며 connect ≤ request이다. URL은 경로·인증정보·query·fragment가 없는 origin만 허용하며 끝의 `/`는 가능하다. DNS·public/loopback/link-local IP·HTTPS로 변경할 때는 이 EC2 전용 계약과 네트워크 설계를 함께 검토한다. 비활성 설정도 완전한 파일 형식을 유지한다.
 
 `item-recommendation.ai.*`는 저장 카탈로그 조회만 하므로(실시간 Adpick 호출 없음) `recommendation.ai.*`와 같은 request-timeout 상한(`30s`)을 쓰며, `coach.ai.*`와 달리 포트 8001을 쓴다. 이 세 AI 클라이언트가 같은 EC2 GPU 인스턴스에서 뜨는지, 별도 인스턴스로 분리되는지에 따라 `base-url`의 실제 주소가 같거나 다를 수 있다 — 적용 전 AI/인프라 담당과 확인한다.
