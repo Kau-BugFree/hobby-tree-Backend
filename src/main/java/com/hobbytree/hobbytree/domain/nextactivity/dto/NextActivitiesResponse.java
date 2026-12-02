@@ -7,6 +7,7 @@ public record NextActivitiesResponse(
 
   public enum Status {
     RECOMMENDED,
+    RESUME,
     NO_CANDIDATES,
     AI_UNAVAILABLE,
     INACTIVE

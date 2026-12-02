@@ -47,6 +47,18 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
     verifyNoInteractions(ai);
   }
 
+  // Postgres's trim() strips only the space character; a tab- or newline-only step title would
+  // slip past it while still being Java's String.isBlank(), which NOT_STARTABLE actually checks.
+  @Test
+  void aTabOrNewlineOnlyStepTitleIsNotOfferedAsACandidate() throws Exception {
+    var f = fixture();
+    activityWithWhitespaceOnlyStepTitle(f.stage());
+    var body = result(get(f, "/api/v1/user-hobbies/" + f.tree() + "/next-activities"));
+    assertThat(body.path("status").asText()).isEqualTo("NO_CANDIDATES");
+    assertThat(body.path("selfGuided")).isEmpty();
+    verifyNoInteractions(ai);
+  }
+
   @Test
   void anInProgressRecordIsReturnedAsResumeWithoutCallingTheAi() throws Exception {
     var f = fixture();
@@ -57,6 +69,7 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
         f.tree(),
         activity);
     var body = result(get(f, "/api/v1/user-hobbies/" + f.tree() + "/next-activities"));
+    assertThat(body.path("status").asText()).isEqualTo("RESUME");
     assertThat(body.path("resume").path("activityId").asLong()).isEqualTo(activity);
     assertThat(body.path("recommended")).isEmpty();
     verifyNoInteractions(ai);
@@ -104,6 +117,31 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
     assertThat(body.path("status").asText()).isEqualTo("RECOMMENDED");
     assertThat(body.path("recommended").path(0).path("activityId").asLong()).isEqualTo(activity);
     assertThat(body.path("recommended").path(0).path("stageNumber").asInt()).isZero();
+    assertThat(body.path("selfGuided")).isEmpty();
+  }
+
+  // [A, A, B] must not spend both recommended slots on A while pushing distinct candidate B to
+  // self-guided - dedupe before limiting to MAX_RECOMMENDED, not after.
+  @Test
+  void duplicateActivityIdsInTheAiResponseDoNotWasteARecommendedSlot() throws Exception {
+    var f = fixture();
+    long a = activity(f.stage());
+    long b = activity(f.stage());
+    when(ai.profile(notNull())).thenReturn(new NextActivityProfileResponse(List.of(), null, null));
+    when(ai.rank(notNull()))
+        .thenReturn(
+            new NextActivityRankResponse(
+                "RECOMMENDED",
+                List.of(
+                    new NextActivityRankResponse.Item(a, f.stage(), 1),
+                    new NextActivityRankResponse.Item(a, f.stage(), 1),
+                    new NextActivityRankResponse.Item(b, f.stage(), 1))));
+    var body = result(get(f, "/api/v1/user-hobbies/" + f.tree() + "/next-activities"));
+    var recommendedIds =
+        java.util.stream.StreamSupport.stream(body.path("recommended").spliterator(), false)
+            .map(item -> item.path("activityId").asLong())
+            .toList();
+    assertThat(recommendedIds).containsExactlyInAnyOrder(a, b);
     assertThat(body.path("selfGuided")).isEmpty();
   }
 
@@ -203,6 +241,23 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
         Long.class,
         stage,
         "na-test-" + UUID.randomUUID());
+  }
+
+  private long activityWithWhitespaceOnlyStepTitle(long stage) {
+    long id =
+        jdbc.queryForObject(
+            "INSERT INTO activities(hobby_stage_id,activity_code,activity_name,review_status,"
+                + "expected_total_minutes) VALUES(?,?,'TEST ONLY nextactivity not startable',"
+                + "'PUBLISHED',40) RETURNING activity_id",
+            Long.class,
+            stage,
+            "na-test-" + UUID.randomUUID());
+    jdbc.update(
+        "INSERT INTO activity_steps(activity_id,step_number,title,instruction,is_required)"
+            + " VALUES(?,1,?,'TEST ONLY instruction',true)",
+        id,
+        "\t\n");
+    return id;
   }
 
   private Fixture fixture() throws Exception {

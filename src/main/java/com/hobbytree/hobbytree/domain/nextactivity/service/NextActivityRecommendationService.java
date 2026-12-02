@@ -64,7 +64,7 @@ public class NextActivityRecommendationService {
       var item = inProgress.get();
       return new NextActivitiesResponse(
           treeStatus,
-          NextActivitiesResponse.Status.RECOMMENDED.name(),
+          NextActivitiesResponse.Status.RESUME.name(),
           List.of(),
           new NextActivitiesResponse.Item(
               item.getActivityId(),
@@ -143,10 +143,13 @@ public class NextActivityRecommendationService {
     // degrades to AI_UNAVAILABLE/self-guided browsing instead of silently dropping the bad id.
     if (ranked.items().stream().anyMatch(item -> !byId.containsKey(item.activityId())))
       throw new NextActivityAiException(NextActivityAiException.Reason.BAD_RESPONSE);
+    // A repeated id (e.g. [A, A, B]) must not waste a recommended slot on the same activity
+    // twice and push a distinct one out to self-guided; dedupe before limiting, not after.
     var recommendedIds =
         ranked.items().stream()
-            .limit(MAX_RECOMMENDED)
             .map(NextActivityRankResponse.Item::activityId)
+            .distinct()
+            .limit(MAX_RECOMMENDED)
             .toList();
     var recommended = recommendedIds.stream().map(byId::get).map(this::toItem).toList();
     var selfGuided =

@@ -73,7 +73,11 @@ public interface ActivityRepository extends JpaRepository<Activity, Long> {
   // #388: published activities in every stage the tree has already unlocked, for the
   // next-activity AI's candidate list. Mirrors ActivityRecordStartService.start()'s own
   // startability check (steps exist; every step has a title, an instruction and is required) -
-  // a candidate that would fail to start there must not be offered here either.
+  // a candidate that would fail to start there must not be offered here either. Blank is judged
+  // by regex, not trim(): Postgres's trim() strips only the space character, so a tab- or
+  // newline-only value would pass it while still being Java's String.isBlank(). \\s (not \s) is
+  // deliberate - this literal lives in a text block, where \s alone is Java's own escape for a
+  // single space character and would silently swallow the backslash before it reaches Postgres.
   @Query(
       value =
           """
@@ -83,12 +87,12 @@ public interface ActivityRepository extends JpaRepository<Activity, Long> {
           FROM activities a JOIN hobby_stages hs ON hs.hobby_stage_id = a.hobby_stage_id
           WHERE hs.hobby_id = :hobbyId AND hs.stage_number <= :maxStageNumber
             AND a.review_status = 'PUBLISHED'
-            AND trim(a.activity_name) <> ''
+            AND a.activity_name !~ '^\\s*$'
             AND EXISTS (SELECT 1 FROM activity_steps s WHERE s.activity_id = a.activity_id)
             AND NOT EXISTS (
               SELECT 1 FROM activity_steps s WHERE s.activity_id = a.activity_id
-                AND (s.title IS NULL OR trim(s.title) = '' OR s.is_required IS NOT TRUE
-                     OR trim(s.instruction) = ''))
+                AND (s.title IS NULL OR s.title ~ '^\\s*$' OR s.is_required IS NOT TRUE
+                     OR s.instruction ~ '^\\s*$'))
           ORDER BY hs.stage_number ASC, a.activity_id ASC
           """,
       nativeQuery = true)
