@@ -61,7 +61,7 @@ class CoachTranscriptionServiceTests {
     byte[] maximum = new byte[CoachTranscriptionService.MAX_AUDIO_BYTES];
     assertThat(service.transcribe(1L, file("Audio/MP4; codecs=mp4a.40.2", maximum)).text())
         .isEqualTo("인식 결과");
-    verify(rates).require("coach-stt", 1L, 3, Duration.ofMinutes(1));
+    verify(rates).require("coach-stt", 1L, 10, Duration.ofMinutes(1));
     error(CoachErrorCode.STT_TOO_LARGE, file("audio/mp4", new byte[maximum.length + 1]));
     error(CoachErrorCode.STT_INVALID_AUDIO, file("audio/mp4", new byte[0]));
     error(

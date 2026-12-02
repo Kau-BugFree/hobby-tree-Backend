@@ -66,7 +66,7 @@ Google 설정 오류도 AI에서 400으로 분류될 수 있으므로 반복적�
   `X-Coach-Service-Token`만 전달한다. 사용자 JWT는 전달하지 않는다.
 - AI Google HTTP 기본 30초 < Spring STT 45초 < 앱 업로드 포함 60~75초를 권장한다.
   업로드 수신·전처리 지연을 포함해 실제 기기로 검증한다. 기존 채팅 timeout은 변경하지 않는다.
-- Redis `auth:ratelimit:coach-stt:{userId}`: 60초 고정 창당 3회. 채팅 budget과 독립이다.
+- Redis `auth:ratelimit:coach-stt:{userId}`에서 사용자별 60초 고정 창당 10회를 허용한다. 11번째 요청은 AI 호출 전에 `429 COMMON429_1`과 `Retry-After`를 반환한다. 코치 채팅 한도는 별도로 계산한다.
 - 메모리 보호: 백엔드 프로세스당 동시 변환 2개, 동일 회원 1개. 대기열 없이 429.
   여러 인스턴스를 쓰면 동시성 한도는 인스턴스 수만큼 늘어나므로 AI 전체 한도는 별도 검증한다.
 - 크기/회원/활성화 검사를 통과한 시도는 MIME 오류·동시성 거절·AI 오류도 분당 예산을 소비할 수 있다.
