@@ -85,7 +85,9 @@ public interface ActivityRepository extends JpaRepository<Activity, Long> {
                  hs.stage_number AS "stageNumber", a.activity_name AS "title",
                  a.expected_total_minutes AS "durationMinutes"
           FROM activities a JOIN hobby_stages hs ON hs.hobby_stage_id = a.hobby_stage_id
+          JOIN hobbies h ON h.hobby_id = hs.hobby_id
           WHERE hs.hobby_id = :hobbyId AND hs.stage_number <= :maxStageNumber
+            AND h.is_supported = true
             AND a.review_status = 'PUBLISHED'
             AND a.activity_name !~ '^\\s*$'
             AND EXISTS (SELECT 1 FROM activity_steps s WHERE s.activity_id = a.activity_id)
