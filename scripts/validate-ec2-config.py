@@ -128,21 +128,21 @@ def validate_ai_properties(contents):
         if not separator or key in properties or not value or any(c.isspace() for c in line):
             raise ValueError("Invalid or duplicate AI property")
         properties[key] = value
-    expected = {prefix + suffix
-                for prefix in ("recommendation.ai.", "coach.ai.", "item-recommendation.ai.",
-                               "next-activity.ai.")
+    services = [("recommendation.ai.", 8000, 30000), ("coach.ai.", 8003, 120000),
+                ("item-recommendation.ai.", 8001, 30000)]
+    token_keys = ["coach.ai.service-token", "item-recommendation.ai.service-token"]
+    if any(key.startswith("next-activity.ai.") for key in properties):
+        services.append(("next-activity.ai.", 8010, 30000))
+        token_keys.append("next-activity.ai.service-token")
+    expected = {prefix + suffix for prefix, _, _ in services
                 for suffix in ("enabled", "base-url", "connect-timeout", "request-timeout")}
-    expected.add("coach.ai.service-token")
-    expected.add("item-recommendation.ai.service-token")
-    expected.add("next-activity.ai.service-token")
+    expected.update(token_keys)
     stt_keys = {"coach.stt.enabled", "coach.stt.request-timeout"}
     if set(properties) not in (expected, expected | stt_keys):
         raise ValueError("Exactly the approved AI properties are required")
     private_ranges = tuple(ipaddress.ip_network(value) for value in
                            ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
-    for prefix, port, maximum in (("recommendation.ai.", 8000, 30000), ("coach.ai.", 8003, 120000),
-                                   ("item-recommendation.ai.", 8001, 30000),
-                                   ("next-activity.ai.", 8010, 30000)):
+    for prefix, port, maximum in services:
         if properties[prefix + "enabled"] not in ("true", "false"):
             raise ValueError("Literal AI boolean required")
         endpoint = properties[prefix + "base-url"]
@@ -159,8 +159,7 @@ def validate_ai_properties(contents):
             durations[suffix] = int(match[1]) * (1000 if match[2] == "s" else 1)
         if not durations["connect-timeout"] <= durations["request-timeout"] <= maximum:
             raise ValueError("AI timeouts exceed the client bounds")
-    for key in ("coach.ai.service-token", "item-recommendation.ai.service-token",
-                "next-activity.ai.service-token"):
+    for key in token_keys:
         if not re.fullmatch(r"[A-Za-z0-9_-]{64,128}", properties[key]):
             raise ValueError("AI service token must be 64-128 URL-safe characters")
     if stt_keys.issubset(properties):
