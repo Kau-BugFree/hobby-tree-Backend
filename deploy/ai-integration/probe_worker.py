@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import sqlite3
 import ssl
@@ -24,11 +25,21 @@ def require(condition, code):
 
 
 def identity(hashes):
-    require(os.getuid() == 10001, 'WORKER_UID_CHANGED')
+    require(os.getuid() == 10001 and os.geteuid() == 10001, 'WORKER_UID_CHANGED')
     status = dict(line.split(':', 1) for line in Path('/proc/self/status').read_text().splitlines()
                   if ':' in line)
-    require(int(status['CapEff'].strip(), 16) == 0 and status['NoNewPrivs'].strip() == '1',
+    require(all(int(status[key].strip(), 16) == 0
+                for key in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb'))
+            and status['NoNewPrivs'].strip() == '1',
             'WORKER_PRIVILEGES_CHANGED')
+    # Check standard installation locations even when sbin is absent from PATH.
+    # This is a pinned-image guard, not an exhaustive arbitrary-filesystem scanner.
+    daemon_dirs = ('/usr/sbin', '/usr/bin', '/sbin', '/bin',
+                   '/usr/local/sbin', '/usr/local/bin', '/usr/libexec')
+    require(all(shutil.which(name) is None
+                and not any((Path(directory) / name).exists() for directory in daemon_dirs)
+                for name in ('sshd', 'telnetd', 'in.telnetd', 'rlogind', 'in.rlogind')),
+            'REMOTE_LOGIN_REVIEW_REQUIRED')
     for name, expected in hashes.items():
         require(hashlib.sha256((Path('/app') / name).read_bytes()).hexdigest() == expected,
                 'WORKER_SOURCE_CHANGED')

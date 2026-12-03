@@ -97,6 +97,42 @@
         "dpkg",
         "1.22.22",
         "MEDIUM"
+      ],
+      [
+        "CVE-2026-3184",
+        "util-linux",
+        "2.41.5-0+deb13u1",
+        "MEDIUM"
+      ],
+      [
+        "CVE-2026-78410",
+        "util-linux",
+        "2.41.5-0+deb13u1",
+        "HIGH"
+      ],
+      [
+        "CVE-2026-78408",
+        "util-linux",
+        "2.41.5-0+deb13u1",
+        "HIGH"
+      ],
+      [
+        "CVE-2026-76642",
+        "util-linux",
+        "2.41.5-0+deb13u1",
+        "HIGH"
+      ],
+      [
+        "CVE-2026-120666",
+        "openssl",
+        "3.5.9-1~deb13u1",
+        "UNDEFINED"
+      ],
+      [
+        "CVE-2026-78409",
+        "util-linux",
+        "2.41.5-0+deb13u1",
+        "HIGH"
       ]
     ],
     "db": [
@@ -348,7 +384,7 @@
       "expiresAt": "2026-12-04T15:00:00Z",
       "scope": "API and active collection worker; unchanged DB review retains its original expiration; not deployment approval",
       "sourceRevision": "cb21fa89d8d325cfb5176a8e142fda5d6b34eb87",
-      "evidence": "WORKER-SECURITY-REVIEW.md"
+      "evidence": "ITEM-ECR-417-REVIEW.md"
     }
   }
 }

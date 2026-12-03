@@ -46,6 +46,14 @@ class CollectionTests(unittest.TestCase):
     def stage(self,output=None):
         return c.stage(self.config,self.text,self.state,'/opt/item-reviewed',output or self.root/'staged')
 
+    def test_namespace_overrides_require_new_review(self):
+        for name in self.config['services']:
+            for key in ('pid', 'ipc', 'userns_mode', 'cgroup', 'uts'):
+                config=copy.deepcopy(self.config)
+                config['services'][name][key]='host'
+                with self.subTest(service=name,key=key),self.assertRaises(AssertionError):
+                    verify(config,collection=True,provider_state_dir=self.state)
+
     def test_disabled_default_remains_closed_and_collection_explicit(self):
         with self.assertRaises(AssertionError):verify(self.config)
         verify(self.config,collection=True,provider_state_dir=self.state)
