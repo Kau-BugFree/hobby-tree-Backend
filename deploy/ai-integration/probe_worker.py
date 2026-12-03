@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import sqlite3
 import ssl
@@ -24,11 +25,16 @@ def require(condition, code):
 
 
 def identity(hashes):
-    require(os.getuid() == 10001, 'WORKER_UID_CHANGED')
+    require(os.getuid() == 10001 and os.geteuid() == 10001, 'WORKER_UID_CHANGED')
     status = dict(line.split(':', 1) for line in Path('/proc/self/status').read_text().splitlines()
                   if ':' in line)
-    require(int(status['CapEff'].strip(), 16) == 0 and status['NoNewPrivs'].strip() == '1',
+    require(all(int(status[key].strip(), 16) == 0
+                for key in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb'))
+            and status['NoNewPrivs'].strip() == '1',
             'WORKER_PRIVILEGES_CHANGED')
+    require(all(shutil.which(name) is None
+                for name in ('sshd', 'telnetd', 'in.telnetd', 'rlogind', 'in.rlogind')),
+            'REMOTE_LOGIN_REVIEW_REQUIRED')
     for name, expected in hashes.items():
         require(hashlib.sha256((Path('/app') / name).read_bytes()).hexdigest() == expected,
                 'WORKER_SOURCE_CHANGED')

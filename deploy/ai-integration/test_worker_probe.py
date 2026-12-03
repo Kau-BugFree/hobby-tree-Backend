@@ -5,7 +5,27 @@ import unittest
 from unittest.mock import patch
 
 import httpx
-from probe_worker import probe
+from probe_worker import identity, probe
+
+
+class WorkerPrivilegeRegression(unittest.TestCase):
+    def test_saved_or_bounding_capability_requires_review(self):
+        for capability in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb'):
+            status={key:'0' for key in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')}
+            status[capability]='1'; status['NoNewPrivs']='1'
+            with self.subTest(capability=capability),patch('os.getuid',return_value=10001), \
+                    patch('os.geteuid',return_value=10001), \
+                    patch('pathlib.Path.read_text',return_value='\n'.join(k+': '+v for k,v in status.items())):
+                with self.assertRaisesRegex(ValueError,'WORKER_PRIVILEGES_CHANGED'):
+                    identity({})
+
+    def test_remote_login_daemon_requires_review(self):
+        status='CapInh: 0\nCapPrm: 0\nCapEff: 0\nCapBnd: 0\nCapAmb: 0\nNoNewPrivs: 1'
+        with patch('os.getuid',return_value=10001),patch('os.geteuid',return_value=10001), \
+                patch('pathlib.Path.read_text',return_value=status), \
+                patch('shutil.which',return_value='/synthetic/daemon'):
+            with self.assertRaisesRegex(ValueError,'REMOTE_LOGIN_REVIEW_REQUIRED'):
+                identity({})
 
 
 class WorkerProbeRegression(unittest.IsolatedAsyncioTestCase):
