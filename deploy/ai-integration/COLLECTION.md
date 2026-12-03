@@ -105,6 +105,10 @@ runtimeContract/dataContract는 null로 남는다. 실제 재생성 후 적합�
 승인된 설치 절차에서만 확정해야 한다. 임의 hash로 채워 활성화하지 않는다. enabled=false 유지.
 이 도구는 기존 코치·추천 정책을 합치거나 덮어쓰지 않는다. host policy 병합과 관련 hash 갱신도 운영 변경 범위다.
 
+준비물 코드 교체 전에는 [데이터 호환성 계약](DATA-CONTRACT.md)의 고정 이미지 대조·합성 상태 왕복을
+수행하고, `data_contract.verify_policy`로 null/미확정 계약을 **이미지 pull·백업·서비스 중지 전에**
+차단한다. `candidate_policy`는 호환성 검증을 통과한 값의 메모리 내 제안만 생성하며 운영 정책을 쓰지 않는다.
+
 collection 정책 후보는 `configProfiles:["*"]`로 모든 service 정의를 렌더링하도록 명시한다.
 새 runner의 `render_config()`는 이 opt-in이 있는 item-api 정책에서만 전체 profile로 config를 읽고
 교체 override를 렌더링한다. 기본/기존 정책은 기존 profile 선택을 유지한다. stop/up은 여전히 명시된

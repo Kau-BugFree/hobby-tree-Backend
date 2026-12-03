@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "previous": {
+    "image": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-items@sha256:c12c7d2b28698291b1a7cdaa53c1ac1ba68a3b028a83ffee14a249e6cffcd894",
+    "source": "0920a3ada3b50700af61bf792c859c3606a4a1be",
+    "imageIds": [
+      "sha256:c12c7d2b28698291b1a7cdaa53c1ac1ba68a3b028a83ffee14a249e6cffcd894"
+    ],
+    "files": {
+      "/app/item_recommender/__init__.py": "2f3cab2a332148e256028d4c1375183cf6424dd0f9e636a9f30559583a2129f3",
+      "/app/item_recommender/batch.py": "5e8565a18495704903f458b3a00d691bd1b51220ada0693ea44a11943cb3f945",
+      "/app/item_recommender/catalog_domain.py": "b103fb8c89eca8620a76ef9908728934a4b0b37d95ae2b7830d2cdb5d701087c",
+      "/app/item_recommender/catalog_store.py": "2d5bda698889fdd66d6c7a96dfe7b919337b221ec13d0906ac2d14a6922e475a",
+      "/app/item_recommender/cli.py": "a22c44519a95aa963eb57f76a0548f751d8a363e516130cde68d96b5ae06cd69",
+      "/app/item_recommender/config.py": "8af28ba971d6bd3c6d0acc9d8e51090692dcff1a3269090c7258290e8018847e",
+      "/app/item_recommender/domain.py": "cd4b0c7113e087ea81d1815dc95e0c90e4d17b6b8fdeca30c76d9900d5746ca8",
+      "/app/item_recommender/main.py": "e67bf2c487d96685dcba1cd299eaef7fd7b46db8efcca03b668b31ed46a79e6d",
+      "/app/item_recommender/matching.py": "d26b1c7ec933b4ea1873806c1529b3de74442119da389ae18e24fdff9d2f0f20",
+      "/app/item_recommender/material_export.py": "40d5b70a72b6140fde55bbe82cb65d88bd5a63377ea9b174b1a221f24007f471",
+      "/app/item_recommender/models.py": "9442a4040e1cc27426fd68b4f78081db2c881bc322e8afd541075907bc2cbd0e",
+      "/app/item_recommender/provider_state.py": "b1cac70573cff0df850c883994cffcfe0fcbd3d5d57589e98631e6ec9f6d6f2a",
+      "/app/item_recommender/provider.py": "4c6565e9a4206286331849536a053b673fdbd71a1c4037e26b363e26e3a8823f",
+      "/app/item_recommender/service.py": "4c857e113e2d43af6e27374ebd3a8ea80dbdfab8b70554c07552d60309f6956e",
+      "/app/pyproject.toml": "ad1e1eeff5ca2925fb351aebfa39ca70891759ee5448d9576bae2a25fc1e9f43",
+      "/app/requirements-dev.txt": "a33c51d740645f69e19a5d33429ca30a65356fafc5f441a8d5f669fcb88cd062",
+      "/app/requirements-postgres-test.txt": "56931d8e91ea4b4699fa0483414414b59aecc103d8bf61beec0064484e2a13c7",
+      "/app/requirements.txt": "383e4c904385563580d1805293a02d36d3f48b41e82f935b8c0fb5faa5d912f6",
+      "/app/scripts/check_item_service_token.py": "fba1ddc15b2b746e52a69e749ec2aad673fd8aa87cabb2ef45d45e82b49e3200",
+      "/app/scripts/export_openapi.py": "2133348d9e528bb4705324271959fd24b0dda37ff54fcf5951826070af347a64",
+      "/app/scripts/joint_material_qa.py": "f6bb5324fb950bd67298c5b3a1493f8c198f1a58018039ac84b668bb4e94254b",
+      "/app/scripts/smoke_local.py": "8105c34131ceacfb07e2663d37102d0a73428adab6e423c86d4847dcb65a59ed",
+      "/app/scripts/test_postgres_local.py": "94ceb006aad6b46c803250488683cfde18c27732fe25d98071ef8edc16025835",
+      "/app/sql/001_catalog.sql": "ae7c7a46e9a1d98b5511d99f88ec1e825314e5e868dc186e433bb46bac8524c2",
+      "/app/sql/002_pg_cron.sql": "86c85804e42a26c7a487ff71a0fdbee9a50b73be2215dd03edc38ab06d4f6c79",
+      "/app/sql/003_sync_activity_materials.sql": "89a63e3a062ed896cf2f15e3c59c2d3ed16b592739f124227771f0aec7e3b3ee",
+      "/integration/entrypoint.py": "220404bb23f62d203d54eecb1df97d2b0c06df2ff847c37f0b11e9419bc16002",
+      "/integration/import_export.py": "a72ab7098ba7e00fdb4d7f329664439741f5dd404bd7bf085b137f6edd9aa449"
+    }
+  },
+  "candidate": {
+    "image": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-items@sha256:4547e2106173aa7f8db2798358df517e58fefb78a450eefc9a6b3df63e1e23cb",
+    "source": "cb21fa89d8d325cfb5176a8e142fda5d6b34eb87",
+    "imageIds": [
+      "sha256:4547e2106173aa7f8db2798358df517e58fefb78a450eefc9a6b3df63e1e23cb",
+      "sha256:2fd37f8ff7914c0ae81b0bf594673b637020c8a91365dde977ebe0ddf5376cf4",
+      "sha256:ec8c4ddf9432c541528de61c059d004cede437cb11fc2ff3d6637d911ab8f4d2"
+    ],
+    "files": {
+      "/app/item_recommender/__init__.py": "2f3cab2a332148e256028d4c1375183cf6424dd0f9e636a9f30559583a2129f3",
+      "/app/item_recommender/batch.py": "874ebd55b9cd9dbe60b32225fe313ff94f68ccff30dbb471fc8a52bd3c5329a4",
+      "/app/item_recommender/catalog_domain.py": "b103fb8c89eca8620a76ef9908728934a4b0b37d95ae2b7830d2cdb5d701087c",
+      "/app/item_recommender/catalog_store.py": "2d5bda698889fdd66d6c7a96dfe7b919337b221ec13d0906ac2d14a6922e475a",
+      "/app/item_recommender/cli.py": "5b99e0fd18262f7363b36e490c76a5fc64a94fba04b8bc0c81898e4077c49dd8",
+      "/app/item_recommender/config.py": "694a4b021289548fc8e5c342fd79c8e1b632b533c2cbdecb1776fceae249655b",
+      "/app/item_recommender/domain.py": "cd4b0c7113e087ea81d1815dc95e0c90e4d17b6b8fdeca30c76d9900d5746ca8",
+      "/app/item_recommender/main.py": "e67bf2c487d96685dcba1cd299eaef7fd7b46db8efcca03b668b31ed46a79e6d",
+      "/app/item_recommender/matching.py": "d26b1c7ec933b4ea1873806c1529b3de74442119da389ae18e24fdff9d2f0f20",
+      "/app/item_recommender/material_export.py": "40d5b70a72b6140fde55bbe82cb65d88bd5a63377ea9b174b1a221f24007f471",
+      "/app/item_recommender/models.py": "9442a4040e1cc27426fd68b4f78081db2c881bc322e8afd541075907bc2cbd0e",
+      "/app/item_recommender/provider_state.py": "b1cac70573cff0df850c883994cffcfe0fcbd3d5d57589e98631e6ec9f6d6f2a",
+      "/app/item_recommender/provider.py": "4c6565e9a4206286331849536a053b673fdbd71a1c4037e26b363e26e3a8823f",
+      "/app/item_recommender/service.py": "4c857e113e2d43af6e27374ebd3a8ea80dbdfab8b70554c07552d60309f6956e",
+      "/app/pyproject.toml": "ad1e1eeff5ca2925fb351aebfa39ca70891759ee5448d9576bae2a25fc1e9f43",
+      "/app/requirements-dev.txt": "a33c51d740645f69e19a5d33429ca30a65356fafc5f441a8d5f669fcb88cd062",
+      "/app/requirements-postgres-test.txt": "56931d8e91ea4b4699fa0483414414b59aecc103d8bf61beec0064484e2a13c7",
+      "/app/requirements.txt": "383e4c904385563580d1805293a02d36d3f48b41e82f935b8c0fb5faa5d912f6",
+      "/app/scripts/check_item_service_token.py": "fba1ddc15b2b746e52a69e749ec2aad673fd8aa87cabb2ef45d45e82b49e3200",
+      "/app/scripts/export_openapi.py": "2133348d9e528bb4705324271959fd24b0dda37ff54fcf5951826070af347a64",
+      "/app/scripts/joint_material_qa.py": "f6bb5324fb950bd67298c5b3a1493f8c198f1a58018039ac84b668bb4e94254b",
+      "/app/scripts/smoke_local.py": "8105c34131ceacfb07e2663d37102d0a73428adab6e423c86d4847dcb65a59ed",
+      "/app/scripts/test_postgres_local.py": "94ceb006aad6b46c803250488683cfde18c27732fe25d98071ef8edc16025835",
+      "/app/sql/001_catalog.sql": "ae7c7a46e9a1d98b5511d99f88ec1e825314e5e868dc186e433bb46bac8524c2",
+      "/app/sql/002_pg_cron.sql": "86c85804e42a26c7a487ff71a0fdbee9a50b73be2215dd03edc38ab06d4f6c79",
+      "/app/sql/003_sync_activity_materials.sql": "89a63e3a062ed896cf2f15e3c59c2d3ed16b592739f124227771f0aec7e3b3ee",
+      "/integration/entrypoint.py": "220404bb23f62d203d54eecb1df97d2b0c06df2ff847c37f0b11e9419bc16002",
+      "/integration/import_export.py": "a72ab7098ba7e00fdb4d7f329664439741f5dd404bd7bf085b137f6edd9aa449"
+    }
+  },
+  "databaseImage": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-item-catalog@sha256:ba447a055c5336586ef4aad9d536cef5a05d6908817789ed417dd4fdd0cd2ebd",
+  "reviewedChanges": [
+    "/app/item_recommender/batch.py",
+    "/app/item_recommender/cli.py",
+    "/app/item_recommender/config.py"
+  ],
+  "preservation": [
+    "postgresql-catalog",
+    "provider-state-sqlite",
+    "quota-and-circuit-state",
+    "existing-retention-and-rate-limit"
+  ],
+  "migrationRequired": false
+}
