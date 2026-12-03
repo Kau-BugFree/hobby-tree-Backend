@@ -16,6 +16,7 @@ COPY --chmod=0555 scripts/ci/auth-test-entrypoint.sh /workspace/auth-test-entryp
 CMD ["sh", "/workspace/auth-test-entrypoint.sh"]
 
 FROM eclipse-temurin:21-jre-jammy@sha256:3338ccbb726990839ce18c0e77caab082a34175fd11cc78bb860a4187f10bf38 AS runtime
+COPY --chmod=0555 scripts/ci/check-runtime-packages.sh /usr/local/lib/hobbytree/check-runtime-packages.sh
 # USN-8974-1 (PCRE2), USN-8996-1 (APT), USN-9006-1 (Perl).
 # Keep the pinned JRE; refresh affected OS packages and fail closed below fixed versions.
 # Disable retries while bootstrapping the APT fix (CVE-2026-109518).
@@ -29,10 +30,11 @@ RUN test -s /etc/ssl/certs/ca-certificates.crt \
     && apt-get -o Acquire::Retries=0 --error-on=any update \
     && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0 libpcre2-8-0 perl-base \
     && apt-get -o Acquire::Retries=0 install -y --no-install-recommends curl ca-certificates python3 \
-    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 2.4.15ubuntu0.1 \
-    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0)" ge 2.4.15ubuntu0.1 \
-    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libpcre2-8-0)" ge 10.39-3ubuntu0.2 \
-    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' perl-base)" ge 5.34.0-3ubuntu1.10 \
+    && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade \
+        libc6 libc-bin \
+        libkrb5-3 libkrb5support0 libgssapi-krb5-2 libk5crypto3 libexpat1 \
+        libsasl2-2 libsasl2-modules-db libssh-4 libnghttp2-14 \
+    && /usr/local/lib/hobbytree/check-runtime-packages.sh \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 hobbytree \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin hobbytree
