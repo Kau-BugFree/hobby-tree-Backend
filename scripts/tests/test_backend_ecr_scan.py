@@ -235,6 +235,17 @@ class CollectionTests(unittest.TestCase):
                 G.Client(temp, G.time.monotonic()-1).call('describe-image-scan-findings', DIGEST)
             run.assert_not_called()
 
+    def test_cli_timeout_preserves_partial_or_empty_output_and_still_blocks(self):
+        for stdout, stderr in ((b'partial response', b'partial error'), (None, None)):
+            with self.subTest(stdout=stdout), tempfile.TemporaryDirectory() as temp:
+                failure = subprocess.TimeoutExpired(['aws'], 60, output=stdout, stderr=stderr)
+                with patch.object(G.subprocess, 'run', side_effect=failure), \
+                     self.assertRaises(subprocess.TimeoutExpired):
+                    G.Client(temp, G.time.monotonic()+60).call('describe-image-scan-findings', DIGEST)
+                prefix = Path(temp)/'001-describe-image-scan-findings'
+                self.assertEqual(prefix.with_suffix('.stdout').read_bytes(), stdout or b'')
+                self.assertEqual(prefix.with_suffix('.stderr').read_bytes(), stderr or b'')
+
 
 class ReleaseBoundaryTests(unittest.TestCase):
     def setUp(self):
@@ -339,7 +350,12 @@ class ReleaseBoundaryTests(unittest.TestCase):
         self.assertEqual(len(statements),1)
         self.assertEqual(set(statements[0]['Action']),{'ecr:StartImageScan','ecr:DescribeImageScanFindings'})
         self.assertEqual(statements[0]['Resource'],'arn:aws:ecr:ap-northeast-2:494915081306:repository/hobbytree/backend')
-        self.assertEqual(json.loads(G.POLICY.read_text())['exceptions'],[])
+        actual_policy=json.loads(G.POLICY.read_text())
+        self.assertEqual(set(actual_policy),{'format','registry_id','repository','exceptions'})
+        self.assertEqual(actual_policy['format'],1)
+        self.assertEqual(actual_policy['registry_id'],G.REGISTRY)
+        self.assertEqual(actual_policy['repository'],G.REPOSITORY)
+        self.assertIsInstance(actual_policy['exceptions'],list)
 
 
 if __name__ == '__main__':

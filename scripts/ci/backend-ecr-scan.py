@@ -137,10 +137,15 @@ class Client:
         if token is not None:
             args += ['--next-token', token]
         self.calls += 1
-        reply = subprocess.run(args, capture_output=True, timeout=min(60, remaining),
-            env={**os.environ, 'AWS_PAGER': '', 'AWS_EC2_METADATA_DISABLED': 'true',
-                 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1', 'AWS_MAX_ATTEMPTS': '1'})
         prefix = self.directory / f'{self.calls:03d}-{action}'
+        try:
+            reply = subprocess.run(args, capture_output=True, timeout=min(60, remaining),
+                env={**os.environ, 'AWS_PAGER': '', 'AWS_EC2_METADATA_DISABLED': 'true',
+                     'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1', 'AWS_MAX_ATTEMPTS': '1'})
+        except subprocess.TimeoutExpired as error:
+            prefix.with_suffix('.stdout').write_bytes(error.stdout or b'')
+            prefix.with_suffix('.stderr').write_bytes(error.stderr or b'')
+            raise
         prefix.with_suffix('.stdout').write_bytes(reply.stdout)
         prefix.with_suffix('.stderr').write_bytes(reply.stderr)
         if reply.returncode:
