@@ -1,0 +1,77 @@
+"""Exercise the real shell guard and Debian version comparator without APT/AWS."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+GUARD = ROOT / 'scripts/ci/check-runtime-packages.sh'
+
+
+@unittest.skipUnless(os.name == 'posix' and shutil.which('dpkg'), 'Linux dpkg required')
+class RuntimePackageTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.directory = Path(self.tmp.name)
+        # Independent fixture: changing a production floor must update this reviewed baseline.
+        self.versions = dict(
+            apt='2.4.15ubuntu0.1', **{
+                'libapt-pkg6.0': '2.4.15ubuntu0.1', 'libpcre2-8-0': '10.39-3ubuntu0.2',
+                'perl-base': '5.34.0-3ubuntu1.10', 'libc6': '2.35-0ubuntu3.18',
+                'libc-bin': '2.35-0ubuntu3.18', 'libkrb5-3': '1.19.2-2ubuntu0.12',
+                'libkrb5support0': '1.19.2-2ubuntu0.12', 'libgssapi-krb5-2': '1.19.2-2ubuntu0.12',
+                'libk5crypto3': '1.19.2-2ubuntu0.12', 'libexpat1': '2.4.7-1ubuntu0.11',
+                'libsasl2-2': '2.1.27+dfsg2-3ubuntu1.4',
+                'libsasl2-modules-db': '2.1.27+dfsg2-3ubuntu1.4',
+                'libssh-4': '0.9.6-2ubuntu0.22.04.9', 'libnghttp2-14': '1.43.0-1ubuntu0.5'})
+        query = self.directory / 'dpkg-query'
+        query.write_text('''#!/usr/bin/env python3
+import json, os, sys
+values = json.loads(os.environ['TEST_PACKAGES'])
+value = values.get(sys.argv[-1])
+if value is None: sys.exit(1)
+print(value)
+''')
+        query.chmod(0o755)
+
+    def run_guard(self, overrides=None):
+        packages = {key: 'installed ' + value for key, value in self.versions.items()}
+        packages.update(overrides or {})
+        env = dict(os.environ, PATH=str(self.directory) + os.pathsep + os.environ['PATH'],
+                   TEST_PACKAGES=json.dumps(packages))
+        return subprocess.run(['sh', str(GUARD)], env=env, capture_output=True, text=True)
+
+    def test_exact_security_floors_pass(self):
+        result = self.run_guard()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 15)
+
+    def test_lower_missing_and_unconfigured_packages_fail(self):
+        for package in self.versions:
+            for value in ('installed 0.0', None, 'config-files 999:99.0'):
+                with self.subTest(package=package, value=value):
+                    self.assertNotEqual(self.run_guard({package: value}).returncode, 0)
+
+    def test_debian_revision_ordering_and_future_security_update(self):
+        self.assertNotEqual(self.run_guard({'libexpat1': 'installed 2.4.7-1ubuntu0.9'}).returncode, 0)
+        self.assertEqual(self.run_guard({'libexpat1': 'installed 2.4.7-1ubuntu0.12'}).returncode, 0)
+
+    def test_immediately_previous_security_revision_is_rejected_for_every_package(self):
+        # Exercise behavior instead of merely matching the shell script's text.
+        # Along with exact-floor success, this detects accidentally lowered floors.
+        for package, version in self.versions.items():
+            prefix, revision = re.fullmatch(r'(.*?)(\d+)', version).groups()
+            self.assertGreater(int(revision), 0)
+            previous = prefix + str(int(revision) - 1)
+            with self.subTest(package=package, previous=previous):
+                self.assertNotEqual(self.run_guard({package: 'installed ' + previous}).returncode, 0)
+
+
+if __name__ == '__main__':
+    unittest.main()
