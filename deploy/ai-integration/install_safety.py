@@ -17,6 +17,10 @@ class BackupCleanupError(RuntimeError):
     """A backup process might still run. Do not resume writers or permit another attempt."""
 
 
+class ConfigurationDriftError(RuntimeError):
+    """Another actor changed config. Never restore saved files over that change."""
+
+
 def sqlite_state_summary(path, backup_path=None):
     """SQLite check errors are unverified preservation, never a resolved rollback."""
     path = Path(path)
@@ -56,6 +60,7 @@ def transact(host):
         worker_touched = True
         host.stop_worker()
         host.backup()
+        host.before_switch()
         host.mark('switching')
         config_touched = True
         host.switch()
@@ -63,7 +68,7 @@ def transact(host):
         host.mark('completed')
         return 'completed'
     except BaseException as error:
-        if isinstance(error, BackupCleanupError):
+        if isinstance(error, (BackupCleanupError, ConfigurationDriftError)):
             host.mark('recovery_required', error)
             raise
         try:

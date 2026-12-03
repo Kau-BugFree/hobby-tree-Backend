@@ -22,6 +22,7 @@ class FakeHost:
     def check(self): self.step('check')
     def stop_worker(self): self.step('stop_worker')
     def backup(self): self.step('backup')
+    def before_switch(self): self.step('before_switch')
     def switch(self): self.step('switch')
     def verify(self): self.step('verify')
     def restore(self): self.step('restore')
@@ -37,7 +38,7 @@ class InstallRecovery(unittest.TestCase):
         host = FakeHost()
         self.assertEqual(safety.transact(host), 'completed')
         self.assertEqual(host.calls, ['check', 'mark:worker_stopping', 'stop_worker', 'backup',
-                                     'mark:switching', 'switch', 'verify', 'mark:completed'])
+                                     'before_switch', 'mark:switching', 'switch', 'verify', 'mark:completed'])
 
     def test_preservation_discrepancy_stays_unresolved_after_image_recovery(self):
         for stage, recovery in (('backup', 'restart_worker'), ('verify', 'restore')):
@@ -58,7 +59,7 @@ class InstallRecovery(unittest.TestCase):
 
     def test_other_errors_and_interrupts_restore_exact_touched_scope(self):
         for stage, recovery in (('check', None), ('stop_worker', 'restart_worker'),
-                                ('backup', 'restart_worker'), ('switch', 'restore'),
+                                ('backup', 'restart_worker'), ('before_switch', 'restart_worker'), ('switch', 'restore'),
                                 ('verify', 'restore'), ('mark:completed', 'restore')):
             for error in (ValueError('fail'), KeyboardInterrupt(), TimeoutError()):
                 host = FakeHost(stage, error)
@@ -90,6 +91,14 @@ class InstallRecovery(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'RECOVERY_REQUIRED'): safety.transact(host)
         host.verify_preservation.assert_called_once_with(required=True)
         self.assertEqual(host.calls[-1], 'mark:recovery_required')
+
+    def test_configuration_drift_before_switch_never_restores_or_restarts(self):
+        host = FakeHost('before_switch', safety.ConfigurationDriftError('CONFIG_CHANGED'))
+        with self.assertRaises(safety.ConfigurationDriftError): safety.transact(host)
+        self.assertEqual(host.calls[-1], 'mark:recovery_required')
+        self.assertNotIn('switch', host.calls)
+        self.assertNotIn('restore', host.calls)
+        self.assertNotIn('restart_worker', host.calls)
 
 
 class EvidenceTests(unittest.TestCase):
