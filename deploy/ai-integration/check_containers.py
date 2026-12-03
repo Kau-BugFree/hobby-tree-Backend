@@ -9,6 +9,7 @@ import time
 import uuid
 import urllib.request
 from check_image_runtime import check as check_runtime
+from check_worker_runtime import check as check_worker
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -31,6 +32,7 @@ def wait(command):
 
 def check(api_image, db_image, tests_image=None):
     check_runtime(api_image, db_image)
+    check_worker(api_image)
     name = 'item-test-' + uuid.uuid4().hex[:12]
     db, api = name + '-db', name + '-api'
     fixtures, data = name + '-fixtures', name + '-data'
