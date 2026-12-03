@@ -14,6 +14,7 @@ class FakeHost:
         self.stage, self.error, self.recovery_error = stage, error, recovery_error
         self.calls = []
         self.data = {'catalog': 'latest products', 'state': 'latest quota'}
+        self.baseline = dict(self.data)
     def step(self, name):
         self.calls.append(name)
         if name == self.stage: raise self.error
@@ -25,6 +26,9 @@ class FakeHost:
     def verify(self): self.step('verify')
     def restore(self): self.step('restore')
     def restart_worker(self): self.step('restart_worker')
+    def verify_preservation(self, required=False):
+        self.step('verify_preservation')
+        if self.data != self.baseline: raise safety.PreservationError('DATA_CHANGED')
     def mark(self, stage, error=None): self.step('mark:' + stage)
 
 
@@ -40,7 +44,7 @@ class InstallRecovery(unittest.TestCase):
             host = FakeHost(stage, safety.PreservationError('PRESERVATION_MISMATCH'))
             original = dict(host.data)
             with self.subTest(stage=stage), self.assertRaises(safety.PreservationError): safety.transact(host)
-            self.assertEqual(host.calls[-2:], [recovery, 'mark:recovery_required'])
+            self.assertEqual(host.calls[-3:], [recovery, 'verify_preservation', 'mark:recovery_required'])
             self.assertEqual(host.data, original)
             self.assertNotIn('mark:rolled_back', host.calls)
 
@@ -60,13 +64,31 @@ class InstallRecovery(unittest.TestCase):
                 host = FakeHost(stage, error)
                 with self.subTest(stage=stage, error=type(error)), self.assertRaises(type(error)): safety.transact(host)
                 if recovery:
-                    self.assertEqual(host.calls[-2:], [recovery, 'mark:rolled_back'])
+                    self.assertEqual(host.calls[-3:], [recovery, 'verify_preservation', 'mark:rolled_back'])
                 else:
                     self.assertEqual(host.calls, ['check', 'mark:rejected'])
 
     def test_recovery_failure_does_not_become_resolved(self):
         host = FakeHost('verify', ValueError('fail'), recovery_error=True)
         with self.assertRaisesRegex(RuntimeError, 'RECOVERY_REQUIRED'): safety.transact(host)
+        self.assertEqual(host.calls[-1], 'mark:recovery_required')
+
+    def test_ordinary_probe_failure_cannot_hide_mutated_data_after_image_recovery(self):
+        host = FakeHost()
+        def fail_probe():
+            host.data['state'] = 'new data must not be overwritten'
+            raise ValueError('API_PROBE_FAILED')
+        host.verify = fail_probe
+        with self.assertRaisesRegex(RuntimeError, 'RECOVERY_REQUIRED'): safety.transact(host)
+        self.assertEqual(host.calls[-3:], ['restore', 'verify_preservation', 'mark:recovery_required'])
+        self.assertEqual(host.data['state'], 'new data must not be overwritten')
+        self.assertNotIn('mark:rolled_back', host.calls)
+
+    def test_failed_recovery_preservation_query_cannot_be_marked_resolved(self):
+        host = FakeHost('verify', ValueError('probe'))
+        host.verify_preservation = Mock(side_effect=OSError('cannot query data'))
+        with self.assertRaisesRegex(RuntimeError, 'RECOVERY_REQUIRED'): safety.transact(host)
+        host.verify_preservation.assert_called_once_with(required=True)
         self.assertEqual(host.calls[-1], 'mark:recovery_required')
 
 

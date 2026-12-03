@@ -71,6 +71,10 @@ def transact(host):
                 host.restore()  # Current data only; never restore an older database here.
             elif worker_touched:
                 host.restart_worker()
+            if worker_touched:
+                # Even an ordinary startup/probe error may hide a candidate data change.
+                # Image recovery alone can never establish data preservation.
+                host.verify_preservation(required=config_touched)
         except BaseException:
             host.mark('recovery_required', error)
             raise RuntimeError('RECOVERY_REQUIRED') from None
