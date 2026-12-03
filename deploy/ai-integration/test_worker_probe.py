@@ -27,6 +27,16 @@ class WorkerPrivilegeRegression(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'REMOTE_LOGIN_REVIEW_REQUIRED'):
                 identity({})
 
+    def test_remote_login_daemon_outside_path_requires_review(self):
+        status='CapInh: 0\nCapPrm: 0\nCapEff: 0\nCapBnd: 0\nCapAmb: 0\nNoNewPrivs: 1'
+        with patch('os.getuid',return_value=10001),patch('os.geteuid',return_value=10001), \
+                patch('pathlib.Path.read_text',return_value=status), \
+                patch('shutil.which',return_value=None), \
+                patch.object(Path,'exists',autospec=True,
+                             side_effect=lambda path: str(path)=='/usr/sbin/in.telnetd'):
+            with self.assertRaisesRegex(ValueError,'REMOTE_LOGIN_REVIEW_REQUIRED'):
+                identity({})
+
 
 class WorkerProbeRegression(unittest.IsolatedAsyncioTestCase):
     async def test_follow_redirect_regression_is_detected(self):

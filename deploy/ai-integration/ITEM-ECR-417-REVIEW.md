@@ -36,7 +36,10 @@ OpenSSL/libssl의 설치 버전과 trixie 후보가 같다. 배포판 혼합이�
 ## 보완한 검증
 
 - 실제 production 이미지의 worker probe에서 UID와 EUID10001, CapInh/Prm/Eff/Bnd/Amb 모두 0,
-  no-new-privileges를 확인한다. SSH·telnet·rlogin daemon 설치 시 재검토로 중단한다.
+  no-new-privileges를 확인한다. SSH·telnet·rlogin daemon을 PATH와 고정 표준 설치 경로
+  (`/usr/{sbin,bin,local/sbin,local/bin,libexec}`, `/sbin`, `/bin`)에서 확인하면 중단한다.
+  임의 위치·이름으로 설치한 프로그램을 전수 탐지하는 검사는 아니며, 고정 이미지·패키지·
+  entrypoint 검토와 함께 적용한다. daemon 추가 또는 실행 경로 변경은 재검토 대상이다.
 - Compose에서 API·worker·sync·DB의 pid/ipc/userns/cgroup/uts override를 거절한다.
   원래 Compose는 바꾸지 않는다. 호스트 접근·공유 또는 실행 역할이 바뀌면 승인된 조건을 벗어난다.
 - 기존 source-lock 전체 hash·TLS CA/호스트 검증·HTTP origin·응답 상한·분당 6회·SQLite 경계,

@@ -32,7 +32,12 @@ def identity(hashes):
                 for key in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb'))
             and status['NoNewPrivs'].strip() == '1',
             'WORKER_PRIVILEGES_CHANGED')
+    # Check standard installation locations even when sbin is absent from PATH.
+    # This is a pinned-image guard, not an exhaustive arbitrary-filesystem scanner.
+    daemon_dirs = ('/usr/sbin', '/usr/bin', '/sbin', '/bin',
+                   '/usr/local/sbin', '/usr/local/bin', '/usr/libexec')
     require(all(shutil.which(name) is None
+                and not any((Path(directory) / name).exists() for directory in daemon_dirs)
                 for name in ('sshd', 'telnetd', 'in.telnetd', 'rlogind', 'in.rlogind')),
             'REMOTE_LOGIN_REVIEW_REQUIRED')
     for name, expected in hashes.items():
