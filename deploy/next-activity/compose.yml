@@ -1,0 +1,21 @@
+name: hobbytree-next-activity
+services:
+  next-activity:
+    image: ${NEXT_ACTIVITY_IMAGE:?Use the scanned ECR image with its sha256 digest}
+    pull_policy: never
+    ports:
+      - "${NEXT_ACTIVITY_BIND_IP:-127.0.0.1}:8010:8010"
+    secrets: [next_activity_token]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+secrets:
+  next_activity_token:
+    file: ${NEXT_ACTIVITY_TOKEN_FILE:?Path to the read-only token file accessible by container UID 10001}

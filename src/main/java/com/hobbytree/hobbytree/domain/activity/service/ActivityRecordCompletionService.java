@@ -11,12 +11,15 @@ import com.hobbytree.hobbytree.domain.activity.repository.ActivityRecordSnapshot
 import com.hobbytree.hobbytree.domain.auth.code.AuthErrorCode;
 import com.hobbytree.hobbytree.domain.auth.exception.AuthException;
 import com.hobbytree.hobbytree.domain.hobby.dto.ApiStageNumber;
+import com.hobbytree.hobbytree.domain.nextactivity.entity.ActivityRecordFeedbackAnalysis;
+import com.hobbytree.hobbytree.domain.nextactivity.repository.ActivityRecordFeedbackAnalysisRepository;
 import com.hobbytree.hobbytree.domain.tree.code.TreeErrorCode;
 import com.hobbytree.hobbytree.domain.tree.entity.TreeStatus;
 import com.hobbytree.hobbytree.domain.tree.entity.UserHobby;
 import com.hobbytree.hobbytree.domain.tree.repository.UserHobbyRepository;
 import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
 import com.hobbytree.hobbytree.global.exception.ProjectException;
+import java.time.Clock;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -34,7 +37,9 @@ public class ActivityRecordCompletionService {
   private final ActivityRecordCompletionRepository records;
   private final ActivityRecordSnapshotRepository snapshots;
   private final ActivityCompletionReceiptRepository receipts;
+  private final ActivityRecordFeedbackAnalysisRepository feedbackAnalyses;
   private final ObjectMapper mapper;
+  private final Clock clock;
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public CompleteActivityResponse complete(
@@ -130,6 +135,10 @@ public class ActivityRecordCompletionService {
         recordId,
         mapper.writeValueAsString(payload),
         ActivityRecordStorageV1.writeReceipt(mapper, response));
+    // #388: queue the next-activity AI feedback analysis for the scheduler to pick up; this is
+    // the only completion path reached once per record (the receipt-replay branch above returns
+    // earlier), so retries of the same completion request never queue a duplicate.
+    feedbackAnalyses.save(ActivityRecordFeedbackAnalysis.pending(recordId, clock.instant()));
     return response;
   }
 

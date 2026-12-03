@@ -1,7 +1,7 @@
 {
   "files": {
     "/opt/hobbytree/compose.ec2.yml": "4aaf190f3ef4166c977174aecd48c4205e93deba3b2565c72d4364b0790fd514",
-    "/opt/hobbytree/scripts/validate-ec2-config.py": "2202c69e9e3609a6e730241eac4a3c0e7ea207cc7cff6c0131449e57c258b7d8",
+    "/opt/hobbytree/scripts/validate-ec2-config.py": "732b14dd028fc6baf773168170c28129ae184e7190d6fdac0f7cd3120ad215be",
     "/etc/systemd/system/hobbytree-backend.service": "64c8402ff08cf1e3995459bf91c3546531365680e77b120ca44612772e2642ef"
   }
 }
