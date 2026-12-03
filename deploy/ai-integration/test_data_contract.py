@@ -2,10 +2,12 @@ import copy
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import patch
 
 import data_contract as dc
+import check_data_contract as checker
 
 
 def evidence():
@@ -111,6 +113,50 @@ class ItemDataContract(unittest.TestCase):
             (root / 'DATA-CONTRACT.md').write_bytes(text.replace('\n', '\r\n').encode('utf8'))
             with patch.object(dc, 'ROOT', root):
                 self.assertEqual(dc.prepare(self.inputs), self.artifact)
+
+    def test_container_timeout_removes_named_fixture_and_prohibits_pull(self):
+        calls = []
+
+        def execute(args, **kwargs):
+            calls.append(args)
+            if args[1] == 'run':
+                raise subprocess.TimeoutExpired(args, 120)
+            return subprocess.CompletedProcess(args, 0, '', '')
+
+        with patch.object(checker.subprocess, 'run', side_effect=execute):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                checker.run_fixture('--network', 'none', 'sha256:fixture')
+        self.assertIn('--pull=never', calls[0])
+        name = calls[0][calls[0].index('--name') + 1]
+        self.assertTrue(name.startswith('item-contract-'))
+        self.assertEqual(calls[1], ['docker', 'rm', '-f', name])
+
+    def test_cleanup_failure_does_not_mask_original_failure(self):
+        failure = subprocess.CompletedProcess(['docker'], 1, '', 'daemon unavailable')
+        with patch.object(checker, 'docker', side_effect=ValueError('PRIMARY_FAILURE')):
+            with patch.object(checker.subprocess, 'run', return_value=failure):
+                with patch.object(checker.sys, 'stderr') as stderr:
+                    with self.assertRaisesRegex(ValueError, 'PRIMARY_FAILURE'):
+                        checker.run_fixture('fixture')
+                    self.assertTrue(stderr.write.called)
+        with patch.object(checker.subprocess, 'run', return_value=failure):
+            with self.assertRaisesRegex(ValueError, 'DATA_FIXTURE_CLEANUP_FAILED'):
+                checker.cleanup('container', 'item-contract-fixture')
+
+    def test_volume_creation_timeout_is_also_cleaned_up(self):
+        calls = []
+
+        def execute(args, **kwargs):
+            calls.append(args)
+            if args[1:3] == ['volume', 'create']:
+                raise subprocess.TimeoutExpired(args, 120)
+            return subprocess.CompletedProcess(args, 0, '', '')
+
+        with patch.object(checker, 'observe', return_value={}):
+            with patch.object(checker.subprocess, 'run', side_effect=execute):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    checker.check('previous', 'candidate')
+        self.assertEqual(calls[1], ['docker', 'volume', 'rm', calls[0][3]])
 
 
 if __name__ == '__main__':

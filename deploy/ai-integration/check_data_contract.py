@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import sys
 import uuid
 
 from data_contract import prepare, require, review
@@ -13,6 +14,30 @@ def docker(*args, data=None):
                        encoding='utf8', timeout=120)
     require(r.returncode == 0, 'DATA_CONTRACT_DOCKER_FAILED')
     return r.stdout
+
+
+def cleanup(kind, name):
+    """Remove only this invocation's fixture; never mask the primary failure."""
+    primary_failure = sys.exc_info()[0] is not None
+    args = ('rm', '-f', name) if kind == 'container' else ('volume', 'rm', name)
+    try:
+        result = subprocess.run(['docker', *args], capture_output=True, text=True,
+                                encoding='utf8', timeout=30)
+        absent = ('No such container:' if kind == 'container' else 'no such volume')
+        require(result.returncode == 0 or absent.lower() in result.stderr.lower(),
+                'DATA_FIXTURE_CLEANUP_FAILED')
+    except (OSError, subprocess.SubprocessError, ValueError):
+        if not primary_failure:
+            raise
+        print('DATA_FIXTURE_CLEANUP_FAILED: ' + name, file=sys.stderr)
+
+
+def run_fixture(*args):
+    name = 'item-contract-' + uuid.uuid4().hex
+    try:
+        return docker('run', '--name', name, '--pull=never', *args)
+    finally:
+        cleanup('container', name)
 
 
 def observe(image, expected):
@@ -30,7 +55,7 @@ for name in files:
  result[name]=hashlib.sha256(p.read_bytes()).hexdigest()
 print(json.dumps(result))
 """
-    hashes = json.loads(docker('run', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL',
+    hashes = json.loads(run_fixture('--network', 'none', '--read-only', '--cap-drop', 'ALL',
                               '--security-opt', 'no-new-privileges:true', '--entrypoint', 'python',
                               info['Id'], '-c', program, json.dumps(sorted(expected['files']))))
     require(hashes == expected['files'], 'DATA_FILES_MISMATCH')
@@ -42,9 +67,9 @@ def check(previous, candidate):
     observations = {role: observe(image, spec[role]) for role, image in
                     (('previous', previous), ('candidate', candidate))}
     volume = 'item-contract-' + uuid.uuid4().hex[:16]
-    docker('volume', 'create', volume)
     try:
-        docker('run', '--rm', '--network', 'none', '--read-only', '--user', '0:0',
+        docker('volume', 'create', volume)
+        run_fixture('--network', 'none', '--read-only', '--user', '0:0',
                '-v', volume + ':/fixture', '--entrypoint', 'python', observations['previous']['imageId'],
                '-c', "import os;os.chown('/fixture',10001,10001)")
         counts, integrity, circuits = [], [], []
@@ -60,7 +85,7 @@ with sqlite3.connect(p) as c:
   'integrity':c.execute('PRAGMA integrity_check').fetchone()[0],'circuit':row}))
 """
         for index, role in enumerate(('previous', 'candidate', 'previous')):
-            result = json.loads(docker('run', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL',
+            result = json.loads(run_fixture('--network', 'none', '--read-only', '--cap-drop', 'ALL',
                                        '--security-opt', 'no-new-privileges:true', '-v', volume + ':/fixture',
                                        '--entrypoint', 'python', observations[role]['imageId'],
                                        '-c', program, str(index)))
@@ -70,7 +95,7 @@ with sqlite3.connect(p) as c:
         return prepare(observations)
     finally:
         # Only the random synthetic volume created by this invocation. No prune or host mount.
-        docker('volume', 'rm', volume)
+        cleanup('volume', volume)
 
 
 if __name__ == '__main__':
