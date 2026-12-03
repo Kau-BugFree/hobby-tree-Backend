@@ -1,0 +1,164 @@
+"""Failure boundaries for an explicitly approved item install; no deployment entry point."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import uuid
+
+
+class PreservationError(ValueError):
+    """Image/config recovery cannot reconcile a data discrepancy."""
+
+
+class BackupCleanupError(RuntimeError):
+    """A backup process might still run. Do not resume writers or permit another attempt."""
+
+
+def transact(host):
+    worker_touched = config_touched = False
+    try:
+        host.check()
+        host.mark('worker_stopping')
+        worker_touched = True
+        host.stop_worker()
+        host.backup()
+        host.mark('switching')
+        config_touched = True
+        host.switch()
+        host.verify()
+        host.mark('completed')
+        return 'completed'
+    except BaseException as error:
+        if isinstance(error, BackupCleanupError):
+            host.mark('recovery_required', error)
+            raise
+        try:
+            if config_touched:
+                host.restore()  # Current data only; never restore an older database here.
+            elif worker_touched:
+                host.restart_worker()
+        except BaseException:
+            host.mark('recovery_required', error)
+            raise RuntimeError('RECOVERY_REQUIRED') from None
+        stage = ('recovery_required' if isinstance(error, PreservationError)
+                 else 'rolled_back' if worker_touched else 'rejected')
+        host.mark(stage, error)
+        raise
+
+
+def write_new_json(path, value):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf8') as stream:
+        json.dump(value, stream, sort_keys=True)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+class AttemptEvidence:
+    """Caller holds the deployment lock. Only a successful mkdir owns this attempt."""
+    def __init__(self, path):
+        self.path = Path(path)
+        self.created = False
+
+    def create(self):
+        self.path.mkdir(mode=0o700, exist_ok=False)
+        self.created = True
+
+    def failure(self, reason):
+        record = {'status': 'PREFLIGHT_FAILED_NO_SERVICE_CHANGE', 'reason': reason}
+        if self.created:
+            try:
+                path = self.path / 'preflight-failure.json'
+                write_new_json(path, record)
+                return path
+            except FileExistsError:
+                pass  # Never replace the first diagnostic, even in this same invocation.
+        path = self.path.parent / ('rejected-attempt-' + uuid.uuid4().hex + '.json')
+        write_new_json(path, dict(record, attemptedDirectory=self.path.name))
+        return path
+
+
+def _docker(*args):
+    result = subprocess.run(['docker', *args], capture_output=True, timeout=30)
+    if result.returncode:
+        raise RuntimeError('BACKUP_DOCKER_COMMAND_FAILED')
+    return result.stdout
+
+
+def _remove_owned(name, token):
+    # Lookup by exact random name; a daemon/query failure is NOT proof of absence.
+    ids = _docker('ps', '-aq', '--filter', 'name=^/' + name + '$').decode().split()
+    for cid in ids:
+        info = json.loads(_docker('inspect', cid))[0]
+        if info['Config'].get('Labels', {}).get('hobbytree.backup-owner') != token:
+            raise BackupCleanupError('BACKUP_CONTAINER_OWNERSHIP_MISMATCH')
+        _docker('rm', '-f', cid)
+    if _docker('ps', '-aq', '--filter', 'name=^/' + name + '$').strip():
+        raise BackupCleanupError('BACKUP_CONTAINER_STILL_PRESENT')
+
+
+def owned_container_output(image, options, command, destination, *, timeout=180):
+    """Capture one owned container, remove its process and reap Docker on EVERY exit.
+
+    image/options/command must come from the reviewed operator package, not requests.
+    Never mount the Docker socket, host data RW, or use a long-running DB container here.
+    An incomplete exclusive output is retained for diagnosis and never treated as a backup.
+    """
+    token = uuid.uuid4().hex
+    name = 'item-backup-' + token
+    proc = None
+    creation_pending = False
+    try:
+        # Resolve locally once. No mutable tag race or implicit registry pull at create/start.
+        info = json.loads(_docker('image', 'inspect', image))[0]
+        creation_pending = True
+        _docker('create', '--name', name, '--label', 'hobbytree.backup-owner=' + token,
+                '--pull', 'never', *options, info['Id'], *command)
+        creation_pending = False
+        fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as stream:
+            proc = subprocess.Popen(['docker', 'start', '-a', name], stdout=stream,
+                                    stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+            proc.wait(timeout=timeout)
+            if proc.returncode:
+                raise RuntimeError('BACKUP_CONTAINER_FAILED')
+            stream.flush()
+            os.fsync(stream.fileno())
+    finally:
+        errors = []
+        if creation_pending:
+            # A timed-out create can still complete server-side after a negative lookup.
+            errors.append(BackupCleanupError('BACKUP_CREATION_UNCONFIRMED'))
+        try:
+            # Removing the owned container kills its dump, not just the local Docker CLI.
+            _remove_owned(name, token)
+        except BaseException as error:
+            errors.append(error)
+        try:
+            if proc is not None:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=5)
+                else:
+                    proc.wait(timeout=5)
+        except BaseException as error:
+            errors.append(error)
+        if errors:
+            raise BackupCleanupError('BACKUP_CLEANUP_UNCONFIRMED') from None
+
+
+def dump_catalog(image, db_container, admin_secret_path, destination, *, timeout=180):
+    """Separate short-lived pg_dump client; no dump process is left in the live DB."""
+    options = ['--network', 'container:' + db_container, '--read-only', '--user', '0:0',
+               '--cap-drop', 'ALL', '--cap-add', 'DAC_READ_SEARCH',
+               '--security-opt', 'no-new-privileges', '--pids-limit', '32',
+               '--memory', '256m', '--memory-swap', '256m', '--cpus', '0.5',
+               '--mount', 'type=bind,source=' + str(admin_secret_path) + ',target=/run/backup-password,readonly',
+               '--entrypoint', '/bin/sh']
+    command = ['-eu', '-c', 'PGPASSWORD="$(cat /run/backup-password)"; export PGPASSWORD; '
+               'exec pg_dump -h 127.0.0.1 -U postgres -d hobbytree_items -Fc']
+    owned_container_output(image, options, command, destination, timeout=timeout)

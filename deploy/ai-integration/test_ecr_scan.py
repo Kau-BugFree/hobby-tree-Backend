@@ -1,4 +1,5 @@
 import copy
+from datetime import timedelta
 import json
 from pathlib import Path
 import subprocess
@@ -6,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from check_ecr_scan import timestamp, validate
+from check_ecr_scan import timestamp, scan_timestamp, validate
 
 ROOT = Path(__file__).resolve().parent
 
@@ -24,6 +25,31 @@ class EcrReceiptGate(unittest.TestCase):
 
     def check(self):
         return validate(self.report, self.baseline, now=self.now, **self.expected)
+
+    def test_numeric_wire_timestamps_match_iso_without_renewing_review(self):
+        self.use_active_worker()
+        expected = self.check()
+        for key in ('imageScanCompletedAt', 'vulnerabilitySourceUpdatedAt'):
+            self.report['imageScanFindings'][key] = timestamp(self.report['imageScanFindings'][key]).timestamp()
+        self.assertEqual(self.check(), expected)
+        self.baseline['roleReviews']['api']['expiresAt'] = self.now.timestamp()
+        with self.assertRaisesRegex(ValueError, 'TIMESTAMP_REQUIRED'): self.check()
+
+    def test_numeric_fraction_boundaries_and_invalid_values(self):
+        self.use_active_worker()
+        original = copy.deepcopy(self.report)
+        for key in ('imageScanCompletedAt', 'vulnerabilitySourceUpdatedAt'):
+            for seconds in (0, 86400):
+                self.report = copy.deepcopy(original)
+                self.report['imageScanFindings'][key] = (self.now - timedelta(seconds=seconds)).timestamp()
+                self.check()
+            for seconds in (-0.001, 86400.001):
+                self.report = copy.deepcopy(original)
+                self.report['imageScanFindings'][key] = (self.now - timedelta(seconds=seconds)).timestamp()
+                with self.assertRaisesRegex(ValueError, 'STALE_OR_FUTURE'): self.check()
+        for value in (True, False, None, [], {}, float('nan'), float('inf'), -float('inf'), 10**1000, 10**20, '1796309117'):
+            with self.subTest(value=str(value)[:20]), self.assertRaises(ValueError): scan_timestamp(value)
+        self.assertEqual(scan_timestamp(1796309117.125), timestamp('2026-12-03T14:45:17.125Z'))
 
     def use_active_worker(self):
         self.report = json.loads((ROOT / 'fixtures/ecr-basic-worker-20261203.json').read_text(encoding='utf8'))
