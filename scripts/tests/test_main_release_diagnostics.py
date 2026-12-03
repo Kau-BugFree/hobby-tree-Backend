@@ -39,12 +39,21 @@ class DiagnosticTests(unittest.TestCase):
         self.context = self.stack.enter_context(patch.object(C.RELEASE, 'context'))
         self.github = self.stack.enter_context(patch.object(C.RELEASE.PUBLISH, 'api_json', side_effect=self.api))
         self.cli = self.stack.enter_context(patch.object(C.API.subprocess, 'run'))
+        # Scan/receipt boundaries have their own synthetic ECR suite. These tests target SSM diagnostics.
+        self.scan = self.stack.enter_context(patch.object(C.SCAN, 'gate'))
         self.clock = 0
         self.stack.enter_context(patch.object(C.time, 'monotonic', side_effect=lambda: self.clock))
         self.stack.enter_context(patch.object(C.time, 'sleep', side_effect=self.advance))
 
     def advance(self, seconds):
         self.clock += seconds
+
+    def test_scan_gate_failure_identifies_stage_without_ssm_or_secret_output(self):
+        self.scan.side_effect = ValueError(SECRET)
+        code, _, diagnostic = self.invoke()
+        self.assertEqual(code, 1)
+        self.assertEqual(diagnostic['stage'], 'ecr_scan_before_deploy')
+        self.cli.assert_not_called()
 
     def api(self, path, target):
         sha, head = 'a'*40, 'e'*40
