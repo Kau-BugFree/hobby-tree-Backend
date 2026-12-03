@@ -31,7 +31,7 @@ RUN test -s /etc/ssl/certs/ca-certificates.crt \
     && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0 libpcre2-8-0 perl-base \
     && apt-get -o Acquire::Retries=0 install -y --no-install-recommends curl ca-certificates python3 \
     && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade \
-        libc6 libc-bin \
+        libc6 libc-bin locales libssl3 openssl \
         libkrb5-3 libkrb5support0 libgssapi-krb5-2 libk5crypto3 libexpat1 \
         libsasl2-2 libsasl2-modules-db libssh-4 libnghttp2-14 \
     && /usr/local/lib/hobbytree/check-runtime-packages.sh \

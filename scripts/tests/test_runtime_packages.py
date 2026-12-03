@@ -24,7 +24,9 @@ class RuntimePackageTests(unittest.TestCase):
             apt='2.4.15ubuntu0.1', **{
                 'libapt-pkg6.0': '2.4.15ubuntu0.1', 'libpcre2-8-0': '10.39-3ubuntu0.2',
                 'perl-base': '5.34.0-3ubuntu1.10', 'libc6': '2.35-0ubuntu3.18',
-                'libc-bin': '2.35-0ubuntu3.18', 'libkrb5-3': '1.19.2-2ubuntu0.12',
+                'libc-bin': '2.35-0ubuntu3.18', 'locales': '2.35-0ubuntu3.18',
+                'libssl3': '3.0.2-0ubuntu1.31', 'openssl': '3.0.2-0ubuntu1.31',
+                'libkrb5-3': '1.19.2-2ubuntu0.12',
                 'libkrb5support0': '1.19.2-2ubuntu0.12', 'libgssapi-krb5-2': '1.19.2-2ubuntu0.12',
                 'libk5crypto3': '1.19.2-2ubuntu0.12', 'libexpat1': '2.4.7-1ubuntu0.11',
                 'libsasl2-2': '2.1.27+dfsg2-3ubuntu1.4',
@@ -50,7 +52,17 @@ print(value)
     def test_exact_security_floors_pass(self):
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(result.stdout.splitlines()), 15)
+        self.assertEqual(len(result.stdout.splitlines()), 18)
+
+    def test_patched_libc_does_not_hide_stale_locales_or_openssl(self):
+        # Reproduce the failed ECR image: the libc floor alone was insufficient.
+        for package, version in {'locales': '2.35-0ubuntu3.15',
+                                 'libssl3': '3.0.2-0ubuntu1.30',
+                                 'openssl': '3.0.2-0ubuntu1.30'}.items():
+            with self.subTest(package=package):
+                result = self.run_guard({package: 'installed ' + version})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('RUNTIME_PACKAGE_REJECTED ' + package, result.stderr)
 
     def test_lower_missing_and_unconfigured_packages_fail(self):
         for package in self.versions:

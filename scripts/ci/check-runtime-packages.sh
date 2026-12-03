@@ -18,6 +18,9 @@ libpcre2-8-0 10.39-3ubuntu0.2
 perl-base 5.34.0-3ubuntu1.10
 libc6 2.35-0ubuntu3.18
 libc-bin 2.35-0ubuntu3.18
+locales 2.35-0ubuntu3.18
+libssl3 3.0.2-0ubuntu1.31
+openssl 3.0.2-0ubuntu1.31
 libkrb5-3 1.19.2-2ubuntu0.12
 libkrb5support0 1.19.2-2ubuntu0.12
 libgssapi-krb5-2 1.19.2-2ubuntu0.12
