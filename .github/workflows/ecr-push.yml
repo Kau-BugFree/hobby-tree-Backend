@@ -259,7 +259,13 @@ jobs:
       - name: Publish and verify the immutable ECR manifest
         id: receipt
         run: python3 scripts/ci/release-manifest.py publish
+      - name: Require a complete current ECR scan with no unreviewed findings
+        timeout-minutes: 12
+        env:
+          IMAGE_DIGEST: ${{ steps.receipt.outputs.digest }}
+        run: python3 scripts/ci/backend-ecr-scan.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && steps.receipt.outcome == 'success' }}
         with:
           name: release-publication-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-publication.json
@@ -269,6 +275,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           IMAGE_DIGEST: ${{ steps.receipt.outputs.digest }}
         run: python3 scripts/ci/main-release.py deploy
+
+      - name: Preserve ECR scan evidence even when deployment is blocked
+        if: ${{ always() && steps.receipt.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-ecr-scan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-ecr-scan/
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Logout from the isolated credential store
         if: always() && env.DOCKER_CONFIG != ''

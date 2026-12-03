@@ -22,6 +22,7 @@ HERE = Path(__file__).parent
 RELEASE = load('manifest', HERE / 'release-manifest.py')
 API = load('ssm_api', HERE / 'ec2-preflight.py')
 HOST = load('main_host', HERE.parent / 'deploy/main_release_host.py')
+SCAN = load('backend_scan', HERE / 'backend-ecr-scan.py')
 def require(ok, message="Main release invariant failed"):
     RELEASE.require(ok, message)
 ENVIRONMENT = 'hobbytree-main-production'
@@ -143,6 +144,8 @@ def deploy(manifest, digest):
     stage('manifest_identity')
     require(manifest['source_sha'] == os.environ['GITHUB_SHA'] and manifest['run_id'] == os.environ['GITHUB_RUN_ID']
             and manifest['attempt'] == os.environ['GITHUB_RUN_ATTEMPT'])
+    stage('ecr_scan_before_deploy')
+    SCAN.gate(manifest, digest, before_deploy=True)
     stage('request_payload')
     request = HOST.payload({'format': 1, 'revision': manifest['source_sha'], 'digest': digest,
         'image_id': manifest['image_id'], 'sql_set_sha256': manifest['sql_set_sha256'],
