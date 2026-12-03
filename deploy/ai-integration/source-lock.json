@@ -1,12 +1,12 @@
 {
-  "revision": "0920a3ada3b50700af61bf792c859c3606a4a1be",
+  "revision": "cb21fa89d8d325cfb5176a8e142fda5d6b34eb87",
   "files": [
     {
       "sha256": "2f3cab2a332148e256028d4c1375183cf6424dd0f9e636a9f30559583a2129f3",
       "path": "item_recommender/__init__.py"
     },
     {
-      "sha256": "5e8565a18495704903f458b3a00d691bd1b51220ada0693ea44a11943cb3f945",
+      "sha256": "874ebd55b9cd9dbe60b32225fe313ff94f68ccff30dbb471fc8a52bd3c5329a4",
       "path": "item_recommender/batch.py"
     },
     {
@@ -18,11 +18,11 @@
       "path": "item_recommender/catalog_store.py"
     },
     {
-      "sha256": "a22c44519a95aa963eb57f76a0548f751d8a363e516130cde68d96b5ae06cd69",
+      "sha256": "5b99e0fd18262f7363b36e490c76a5fc64a94fba04b8bc0c81898e4077c49dd8",
       "path": "item_recommender/cli.py"
     },
     {
-      "sha256": "8af28ba971d6bd3c6d0acc9d8e51090692dcff1a3269090c7258290e8018847e",
+      "sha256": "694a4b021289548fc8e5c342fd79c8e1b632b533c2cbdecb1776fceae249655b",
       "path": "item_recommender/config.py"
     },
     {
@@ -174,7 +174,7 @@
       "path": "tests/test_api.py"
     },
     {
-      "sha256": "38691ac7696b98cea4b3e799a3b4026d4141d45c154a6ec04d83cac211c0f20c",
+      "sha256": "0ce9cae8cbf80f76bdc0c04196045eec6890b7a6eb6eaf382d17e46d633fbbd1",
       "path": "tests/test_batch.py"
     },
     {

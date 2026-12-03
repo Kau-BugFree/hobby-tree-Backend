@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Kau-BugFree/hobby-tree-AI
-          ref: 0920a3ada3b50700af61bf792c859c3606a4a1be
+          ref: cb21fa89d8d325cfb5176a8e142fda5d6b34eb87
           path: ai-source
           persist-credentials: false
       - name: Verify and export reviewed source only
@@ -36,6 +36,10 @@ jobs:
           docker build --target tests --build-context items="$RUNNER_TEMP/items" -f deploy/ai-integration/item.Dockerfile -t hobbytree/item-tests:ci .
       - name: Pinned AI regression (provider transport mocked, no network)
         run: docker run --rm --network none --read-only --tmpfs /tmp:rw,mode=1777 --entrypoint python hobbytree/item-tests:ci -m pytest -q -p no:cacheprovider tests
+      - name: Verify production worker defaults without provider calls
+        run: |
+          docker run --rm --network none --read-only --entrypoint python hobbytree/item-api:ci -c \
+            'from item_recommender.config import Settings; s=Settings.from_env(); assert (s.timeout_seconds,s.worker_poll_seconds,s.lease_seconds,s.rate_limit_per_minute)==(10,10,30,6); assert not s.storage_approved and not s.adpick_filtering_approved'
       - name: Linux isolated contracts (no network)
         run: |
           docker run --rm --network none --read-only --user 0:0 --tmpfs /tmp:rw,mode=1777 \

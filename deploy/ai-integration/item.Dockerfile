@@ -18,7 +18,7 @@ RUN --mount=from=driver-build,source=/wheels,target=/wheels,ro \
     && python -m pip install --no-cache-dir --no-index --find-links=/wheels 'psycopg[c]==3.2.13'
 COPY deploy/ai-integration/entrypoint.py deploy/ai-integration/import_export.py /integration/
 LABEL org.opencontainers.image.source="https://github.com/Kau-BugFree/hobby-tree-AI" \
-      org.opencontainers.image.revision="0920a3ada3b50700af61bf792c859c3606a4a1be"
+      org.opencontainers.image.revision="cb21fa89d8d325cfb5176a8e142fda5d6b34eb87"
 USER 10001:10001
 ENTRYPOINT ["python", "/integration/entrypoint.py"]
 CMD ["api"]
