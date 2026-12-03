@@ -21,22 +21,22 @@ public class NextActivityFeedbackAnalysisService {
 
   @Transactional(propagation = Propagation.NEVER)
   public void analyzeOne(Long recordId) {
-    var request = writer.prepare(recordId);
-    if (request == null) return;
+    var claim = writer.prepare(recordId);
+    if (claim == null) return;
     try {
-      var response = aiClient.analyze(request);
+      var response = aiClient.analyze(claim.request());
       // A null element here would otherwise be stored as ANALYZED (terminal - the scheduler
       // never retries it) and then blow up every later next-activities read for this tree, since
       // NextActivityRecommendationService.aspects() rejects a null element via List.of().
       if (response.aspects() != null && response.aspects().stream().anyMatch(a -> a == null))
         throw new NextActivityAiException(NextActivityAiException.Reason.BAD_RESPONSE);
-      writer.markAnalyzed(recordId, response);
+      writer.markAnalyzed(recordId, claim.generation(), response);
     } catch (NextActivityAiException e) {
       log.warn(
           "Next-activity feedback analysis failed; will retry: recordId={}, reason={}",
           recordId,
           e.reason());
-      writer.scheduleRetry(recordId);
+      writer.scheduleRetry(recordId, claim.generation());
     }
   }
 }

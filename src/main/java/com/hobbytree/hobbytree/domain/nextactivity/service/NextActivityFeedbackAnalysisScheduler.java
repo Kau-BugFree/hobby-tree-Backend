@@ -1,9 +1,7 @@
 package com.hobbytree.hobbytree.domain.nextactivity.service;
 
 import com.hobbytree.hobbytree.domain.nextactivity.entity.ActivityRecordFeedbackAnalysis;
-import com.hobbytree.hobbytree.domain.nextactivity.entity.ActivityRecordFeedbackAnalysis.Status;
 import com.hobbytree.hobbytree.domain.nextactivity.repository.ActivityRecordFeedbackAnalysisRepository;
-import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -18,13 +16,10 @@ import org.springframework.stereotype.Component;
 public class NextActivityFeedbackAnalysisScheduler {
   private final ActivityRecordFeedbackAnalysisRepository analyses;
   private final NextActivityFeedbackAnalysisService service;
-  private final Clock clock;
 
   @Scheduled(fixedDelay = 60_000)
   public void analyzePending() {
-    var due =
-        analyses.findTop50ByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(
-            Status.PENDING, clock.instant());
+    var due = analyses.findDueForAnalysis();
     for (ActivityRecordFeedbackAnalysis analysis : due) {
       try {
         service.analyzeOne(analysis.getRecordId());

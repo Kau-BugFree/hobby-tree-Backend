@@ -5,8 +5,10 @@ import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAnalyzeRes
 import com.hobbytree.hobbytree.domain.nextactivity.entity.ActivityRecordFeedbackAnalysis.Status;
 import com.hobbytree.hobbytree.domain.nextactivity.repository.ActivityRecordFeedbackAnalysisRepository;
 import com.hobbytree.hobbytree.domain.tree.repository.ActivityRecordRepository;
-import java.time.Clock;
+import java.sql.Timestamp;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -23,27 +25,43 @@ class ActivityRecordFeedbackAnalysisWriter {
   private final ActivityRecordFeedbackAnalysisRepository analyses;
   private final ActivityRecordRepository records;
   private final ObjectMapper mapper;
-  private final Clock clock;
+  private final JdbcTemplate jdbc;
+
+  // Greater than the supported maximum HTTP request timeout (120s), plus cleanup margin.
+  private static final long LEASE_SECONDS = 150;
+
+  record Claim(NextActivityAnalyzeRequest request, int generation) {}
+
+  private Instant databaseNow() {
+    // Database time prevents clock skew between application instances from stealing a live lease.
+    return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
+  }
 
   // This short transaction is the analysis-start boundary. If deletion wins the record lock,
   // no request is prepared. If preparation wins, deletion does not wait for the HTTP call;
   // any later result/retry is discarded. Do not move the network call into this transaction.
   @Transactional
-  public NextActivityAnalyzeRequest prepare(Long recordId) {
+  public Claim prepare(Long recordId) {
     var record = records.findForFeedbackAnalysis(recordId).orElse(null);
     if (record == null || record.getDeletedAt() != null) {
       analyses.discardForRecord(recordId);
       return null;
     }
     var analysis = analyses.findById(recordId).orElse(null);
-    if (analysis == null || analysis.getStatus() != Status.PENDING) return null;
-    return new NextActivityAnalyzeRequest(
-        recordId,
-        record.getActivityStatus().name(),
-        record.getSatisfaction() == null ? null : record.getSatisfaction().intValue(),
-        record.getPerceivedDifficulty(),
-        record.getFeedbackMemo(),
-        record.getNotDoneReason());
+    var now = databaseNow();
+    if (analysis == null
+        || analysis.getStatus() != Status.PENDING
+        || analysis.getNextAttemptAt().isAfter(now)) return null;
+    int generation = analysis.claimUntil(now.plusSeconds(LEASE_SECONDS));
+    return new Claim(
+        new NextActivityAnalyzeRequest(
+            recordId,
+            record.getActivityStatus().name(),
+            record.getSatisfaction() == null ? null : record.getSatisfaction().intValue(),
+            record.getPerceivedDifficulty(),
+            record.getFeedbackMemo(),
+            record.getNotDoneReason()),
+        generation);
   }
 
   private boolean discardIfDeleted(Long recordId) {
@@ -54,29 +72,41 @@ class ActivityRecordFeedbackAnalysisWriter {
   }
 
   @Transactional
-  public void markAnalyzed(Long recordId, NextActivityAnalyzeResponse response) {
+  public void markAnalyzed(Long recordId, int generation, NextActivityAnalyzeResponse response) {
     if (discardIfDeleted(recordId)) return;
+    var now = databaseNow();
     analyses
         .findById(recordId)
+        .filter(
+            a ->
+                a.getStatus() == Status.PENDING
+                    && a.getAttempts() == generation
+                    && a.getNextAttemptAt().isAfter(now))
         .ifPresent(
             analysis ->
                 analysis.analyzed(
                     response.reportedDifficulty(),
                     mapper.writeValueAsString(response.aspects()),
-                    clock.instant()));
+                    now));
   }
 
   @Transactional
-  public void scheduleRetry(Long recordId) {
+  public void scheduleRetry(Long recordId, int generation) {
     if (discardIfDeleted(recordId)) return;
+    var now = databaseNow();
     analyses
         .findById(recordId)
+        .filter(
+            a ->
+                a.getStatus() == Status.PENDING
+                    && a.getAttempts() == generation
+                    && a.getNextAttemptAt().isAfter(now))
         .ifPresent(
             analysis -> {
               // Capped exponential backoff; a record with no feedback-sensitive deadline can
               // simply wait out a longer AI outage instead of hammering it every tick.
-              long backoffSeconds = Math.min(3600, 30L << Math.min(analysis.getAttempts(), 6));
-              analysis.retryAfter(clock.instant().plusSeconds(backoffSeconds));
+              long backoffSeconds = Math.min(3600, 30L << Math.min(analysis.getAttempts() - 1, 6));
+              analysis.retryAfter(now.plusSeconds(backoffSeconds));
             });
   }
 }
