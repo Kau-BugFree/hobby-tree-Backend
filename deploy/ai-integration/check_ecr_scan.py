@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 import json
+import math
 from pathlib import Path
 import re
 
@@ -16,6 +17,18 @@ def timestamp(value):
     if result.utcoffset() is None:
         raise ValueError('TIMEZONE_REQUIRED')
     return result.astimezone(timezone.utc)
+
+
+def scan_timestamp(value):
+    """CLI v1 numeric seconds or CLI v2 ISO; review-document timestamps remain strict."""
+    if type(value) in (int, float):
+        try:
+            if not math.isfinite(value):
+                raise ValueError('INVALID_SCAN_TIMESTAMP')
+            return datetime.fromtimestamp(value, timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            raise ValueError('INVALID_SCAN_TIMESTAMP') from None
+    return timestamp(value)
 
 
 def validate(report, baseline, *, registry, repository, digest, role, now=None):
@@ -44,7 +57,7 @@ def validate(report, baseline, *, registry, repository, digest, role, now=None):
     if 'enhancedFindings' in scan:
         raise ValueError('BASIC_SCAN_REQUIRED')
     for key in ('imageScanCompletedAt', 'vulnerabilitySourceUpdatedAt'):
-        age = now - timestamp(scan.get(key))
+        age = now - scan_timestamp(scan.get(key))
         if not timedelta(0) <= age <= timedelta(hours=24):
             raise ValueError('SCAN_OR_FEED_STALE_OR_FUTURE')
     items = scan.get('findings')

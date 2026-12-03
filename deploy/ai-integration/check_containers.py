@@ -10,6 +10,7 @@ import uuid
 import urllib.request
 from check_image_runtime import check as check_runtime
 from check_worker_runtime import check as check_worker
+from check_backup_cleanup import check as check_backup_cleanup
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -147,6 +148,8 @@ print('AUTH_401_401_200')
                         "SELECT encode(convert_to(raw_name,'UTF8'),'hex') "
                         "FROM item_recommender.material_source_refs WHERE material_id=105").stdout.strip()
         assert stored == literal.encode().hex(), 'IMPORT_LITERAL_BOUNDARY_CHANGED'
+        check_backup_cleanup(db_image, db, fixtures)
+        assert sync('literal.json', literal_export, True) == (0, 'NOOP_REPLAY')
         if tests_image:
             # The upstream suite refuses a database with any pre-existing catalog.
             # Keep the importer persistence fixture intact and use another disposable DB.
