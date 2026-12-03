@@ -18,4 +18,5 @@ SET detailed_description = btrim(
         '\n+출처:[^\n]*\s*$', ''
     )
 )
-WHERE detailed_description LIKE '[임시 데이터%';
+WHERE review_status = 'PUBLISHED'
+  AND detailed_description LIKE '[임시 데이터%';
