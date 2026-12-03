@@ -100,6 +100,13 @@ class InstallRecovery(unittest.TestCase):
         self.assertNotIn('restore', host.calls)
         self.assertNotIn('restart_worker', host.calls)
 
+    def test_backup_failure_requires_complete_baselines_before_resolved_recovery(self):
+        host = FakeHost('backup', OSError('backup failed'))
+        host.verify_preservation = Mock(side_effect=safety.PreservationError('BASELINE_MISSING'))
+        with self.assertRaisesRegex(RuntimeError, 'RECOVERY_REQUIRED'): safety.transact(host)
+        host.verify_preservation.assert_called_once_with(required=True)
+        self.assertEqual(host.calls[-1], 'mark:recovery_required')
+
 
 class EvidenceTests(unittest.TestCase):
     def test_existing_attempt_or_repeated_diagnostic_is_never_overwritten(self):
@@ -144,16 +151,32 @@ class SQLiteTests(unittest.TestCase):
             self.assertEqual(host.calls[-1], 'mark:recovery_required')
             self.assertEqual(source.read_bytes(), b'corrupt sqlite fixture')
 
-    def test_dump_database_error_is_typed_and_connection_closed(self):
+    def test_fingerprint_database_error_is_typed_and_connection_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / 'state.sqlite3'
             source.touch()
             db = Mock()
             db.execute.return_value.fetchone.return_value = ('ok',)
-            db.iterdump.side_effect = sqlite3.DatabaseError('corruption')
-            with patch.object(safety.sqlite3, 'connect', return_value=db):
+            with patch.object(safety.sqlite3, 'connect', return_value=db), patch.object(
+                    safety, 'sqlite_fingerprint', side_effect=sqlite3.DatabaseError('corruption')):
                 with self.assertRaises(safety.PreservationError): safety.sqlite_state_summary(source)
             db.close.assert_called_once()
+
+    def test_fingerprint_covers_nul_suffix_hidden_rowid_and_user_version(self):
+        from contextlib import closing
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'state.sqlite3'
+            with closing(sqlite3.connect(source)) as db:
+                db.execute('CREATE TABLE quota(value TEXT)')
+                db.execute('INSERT INTO quota VALUES (?)', ('before\x00one',)); db.commit()
+                before = safety.sqlite_state_summary(source)
+                db.execute('UPDATE quota SET value=?', ('before\x00two',)); db.commit()
+                text_changed = safety.sqlite_state_summary(source)
+                db.execute('UPDATE quota SET rowid=99'); db.commit()
+                rowid_changed = safety.sqlite_state_summary(source)
+                db.execute('PRAGMA user_version=7'); db.commit()
+                metadata_changed = safety.sqlite_state_summary(source)
+            self.assertEqual(len({x['sha256'] for x in (before, text_changed, rowid_changed, metadata_changed)}), 4)
 
 
 class DumpTests(unittest.TestCase):

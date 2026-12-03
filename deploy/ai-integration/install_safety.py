@@ -21,6 +21,43 @@ class ConfigurationDriftError(RuntimeError):
     """Another actor changed config. Never restore saved files over that change."""
 
 
+def sqlite_fingerprint(db):
+    """Lossless typed logical state, including hidden rowids and application metadata."""
+    def typed(value):
+        if value is None: return ['null']
+        if isinstance(value, bytes): return ['blob', value.hex()]
+        if isinstance(value, str): return ['text', value]
+        if isinstance(value, int): return ['integer', str(value)]
+        if isinstance(value, float): return ['real', value.hex()]
+        raise PreservationError('STATE_UNSUPPORTED_VALUE')
+    def encode(value):
+        return json.dumps(value, sort_keys=True, separators=(',', ':')).encode()
+    def quote(name): return '"' + name.replace('"', '""') + '"'
+    schema = list(db.execute('SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name'))
+    metadata = {name: db.execute('PRAGMA ' + name).fetchone()[0]
+                for name in ('user_version', 'application_id', 'encoding', 'auto_vacuum', 'page_size')}
+    tables = {row[1]: row for row in db.execute('PRAGMA table_list') if row[0] == 'main'}
+    digest = hashlib.sha256(encode({'schema': schema, 'metadata': metadata}))
+    for kind, name, _, _ in schema:
+        if kind != 'table': continue
+        info = tables.get(name)
+        if info is None or info[2] not in ('table', 'shadow'):
+            raise PreservationError('STATE_UNSUPPORTED_TABLE_METADATA')
+        columns = {row[1].lower() for row in db.execute('PRAGMA table_xinfo(' + quote(name) + ')')}
+        prefix = ''
+        if not info[4]:  # WITHOUT ROWID tables have their explicit primary key in '*'.
+            alias = next((x for x in ('rowid', '_rowid_', 'oid') if x not in columns), None)
+            if alias is None: raise PreservationError('STATE_HIDDEN_ROWID_UNREADABLE')
+            prefix = quote(alias) + ','
+        rows = [encode([typed(value) for value in row])
+                for row in db.execute('SELECT ' + prefix + '* FROM ' + quote(name))]
+        digest.update(encode(name))
+        for row in sorted(rows):
+            digest.update(len(row).to_bytes(8, 'big'))
+            digest.update(row)
+    return digest.hexdigest()
+
+
 def sqlite_state_summary(path, backup_path=None):
     """SQLite check errors are unverified preservation, never a resolved rollback."""
     path = Path(path)
@@ -28,15 +65,13 @@ def sqlite_state_summary(path, backup_path=None):
         raise PreservationError('STATE_SYMLINK')
     if not path.exists():
         return {'exists': False}
-    def digest(db):
-        value = json.dumps(list(db.iterdump()), sort_keys=True, separators=(',', ':'))
-        return hashlib.sha256(value.encode()).hexdigest()
     try:
         with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
             db.execute('PRAGMA query_only=ON')
+            db.execute('BEGIN')  # Integrity, fingerprint and backup see one read snapshot.
             if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                 raise PreservationError('STATE_INTEGRITY')
-            summary = {'exists': True, 'sha256': digest(db)}
+            summary = {'exists': True, 'sha256': sqlite_fingerprint(db)}
             if backup_path is not None:
                 # Exclusive creation; retain even an incomplete backup as failure evidence.
                 fd = os.open(backup_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -45,7 +80,7 @@ def sqlite_state_summary(path, backup_path=None):
                     db.backup(target)
                     if target.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                         raise PreservationError('STATE_BACKUP_INVALID')
-                    if digest(target) != summary['sha256']:
+                    if sqlite_fingerprint(target) != summary['sha256']:
                         raise PreservationError('STATE_BACKUP_MISMATCH')
             return summary
     except sqlite3.Error:
@@ -79,7 +114,7 @@ def transact(host):
             if worker_touched:
                 # Even an ordinary startup/probe error may hide a candidate data change.
                 # Image recovery alone can never establish data preservation.
-                host.verify_preservation(required=config_touched)
+                host.verify_preservation(required=True)
         except BaseException:
             host.mark('recovery_required', error)
             raise RuntimeError('RECOVERY_REQUIRED') from None
