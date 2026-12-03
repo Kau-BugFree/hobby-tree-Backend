@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -60,6 +61,16 @@ print(value)
     def test_debian_revision_ordering_and_future_security_update(self):
         self.assertNotEqual(self.run_guard({'libexpat1': 'installed 2.4.7-1ubuntu0.9'}).returncode, 0)
         self.assertEqual(self.run_guard({'libexpat1': 'installed 2.4.7-1ubuntu0.12'}).returncode, 0)
+
+    def test_immediately_previous_security_revision_is_rejected_for_every_package(self):
+        # Exercise behavior instead of merely matching the shell script's text.
+        # Along with exact-floor success, this detects accidentally lowered floors.
+        for package, version in self.versions.items():
+            prefix, revision = re.fullmatch(r'(.*?)(\d+)', version).groups()
+            self.assertGreater(int(revision), 0)
+            previous = prefix + str(int(revision) - 1)
+            with self.subTest(package=package, previous=previous):
+                self.assertNotEqual(self.run_guard({package: 'installed ' + previous}).returncode, 0)
 
 
 if __name__ == '__main__':
