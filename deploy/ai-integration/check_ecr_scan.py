@@ -30,7 +30,9 @@ def validate(report, baseline, *, registry, repository, digest, role, now=None):
         raise ValueError('SCAN_NOT_COMPLETE')
     if report.get('nextToken') or report.get('NextToken'):
         raise ValueError('PAGINATED_SCAN_INCOMPLETE')
-    if not timestamp(baseline['reviewedAt']) <= now < timestamp(baseline['expiresAt']):
+    # Renewing the API/worker review must not revive the independently expired DB review.
+    window = baseline.get('roleReviews', {}).get(role, baseline)
+    if not timestamp(window['reviewedAt']) <= now < timestamp(window['expiresAt']):
         raise ValueError('REVIEW_EXPIRED_OR_FUTURE')
     reviewed = baseline['images'].get(role)
     if reviewed is None:

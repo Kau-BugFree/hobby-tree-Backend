@@ -341,5 +341,14 @@
   "repositories": {
     "api": "hobbytree/ai-items",
     "db": "hobbytree/ai-item-catalog"
+  },
+  "roleReviews": {
+    "api": {
+      "reviewedAt": "2026-12-03T13:44:24Z",
+      "expiresAt": "2026-12-04T15:00:00Z",
+      "scope": "API and active collection worker; unchanged DB review retains its original expiration; not deployment approval",
+      "sourceRevision": "cb21fa89d8d325cfb5176a8e142fda5d6b34eb87",
+      "evidence": "WORKER-SECURITY-REVIEW.md"
+    }
   }
 }

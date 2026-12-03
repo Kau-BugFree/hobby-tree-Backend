@@ -15,6 +15,8 @@ class EcrReceiptGate(unittest.TestCase):
     def setUp(self):
         self.report = json.loads((ROOT / 'fixtures/ecr-basic-reviewed.json').read_text(encoding='utf8'))
         self.baseline = json.loads((ROOT / 'ecr-security-review.json').read_text(encoding='utf8'))
+        # These fixtures retain the original November review/scan timestamps.
+        self.baseline.pop('roleReviews', None)
         self.baseline['repositories'] = {'api': 'synthetic/items', 'db': 'synthetic/catalog'}
         self.now = timestamp('2026-11-26T18:10:00Z')
         self.expected = dict(registry='123456789012', repository='synthetic/items',
@@ -28,6 +30,22 @@ class EcrReceiptGate(unittest.TestCase):
         self.report['imageScanFindings']['findings'] = []
         self.report['imageScanFindings']['findingSeverityCounts'] = {}
         self.assertEqual(self.check(), {})
+
+    def test_api_renewal_does_not_renew_db_or_accept_old_scan(self):
+        self.baseline['roleReviews'] = {
+            'api': dict(reviewedAt='2026-12-03T13:44:24Z', expiresAt='2026-12-04T15:00:00Z')}
+        self.now = timestamp('2026-12-03T14:00:00Z')
+        with self.assertRaisesRegex(ValueError, 'STALE'): self.check()
+        for key in ('imageScanCompletedAt', 'vulnerabilitySourceUpdatedAt'):
+            self.report['imageScanFindings'][key] = '2026-12-03T13:50:00Z'
+        self.assertEqual(self.check(), {'HIGH': 9, 'MEDIUM': 5, 'UNDEFINED': 1})
+        self.now = timestamp('2026-12-04T15:00:00Z')
+        with self.assertRaisesRegex(ValueError, 'REVIEW_EXPIRED'): self.check()
+        self.use_db()
+        self.now = timestamp('2026-12-03T14:00:00Z')
+        for key in ('imageScanCompletedAt', 'vulnerabilitySourceUpdatedAt'):
+            self.report['imageScanFindings'][key] = '2026-12-03T13:50:00Z'
+        with self.assertRaisesRegex(ValueError, 'REVIEW_EXPIRED'): self.check()
 
     def test_sasl_requires_exact_review(self):
         finding = dict(name='CVE-2026-107161', severity='HIGH', attributes=[
