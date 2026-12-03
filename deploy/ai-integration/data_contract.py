@@ -53,7 +53,8 @@ def prepare(observations):
         'integrity': ['ok', 'ok', 'ok'], 'circuits': [[2, 0, 0, 7]] * 3,
         'externalCalls': 0}, 'DATA_ROUNDTRIP_REQUIRED')
     contract = {'version': 1, 'reviewSha256': fingerprint(spec),
-                'reviewDocumentSha256': hashlib.sha256((ROOT / 'DATA-CONTRACT.md').read_bytes()).hexdigest(),
+                'reviewDocumentSha256': hashlib.sha256(
+                    (ROOT / 'DATA-CONTRACT.md').read_text(encoding='utf8').encode('utf8')).hexdigest(),
                 'previousImage': spec['previous']['image'], 'candidateImage': spec['candidate']['image'],
                 'databaseImage': spec['databaseImage'], 'migrationRequired': False,
                 'preservation': spec['preservation']}

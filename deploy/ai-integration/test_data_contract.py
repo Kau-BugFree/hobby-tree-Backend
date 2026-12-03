@@ -101,6 +101,17 @@ class ItemDataContract(unittest.TestCase):
             with patch.object(dc, 'ROOT', root), self.assertRaisesRegex(ValueError, 'DATA_SOURCE_REVISION_CHANGED'):
                 dc.review()
 
+    def test_document_newlines_do_not_change_cross_platform_contract(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ('data-contract-review.json', 'source-lock.json', 'entrypoint.py',
+                         'import_export.py', 'DATA-CONTRACT.md'):
+                (root / name).write_bytes((dc.ROOT / name).read_bytes())
+            text = (root / 'DATA-CONTRACT.md').read_text(encoding='utf8')
+            (root / 'DATA-CONTRACT.md').write_bytes(text.replace('\n', '\r\n').encode('utf8'))
+            with patch.object(dc, 'ROOT', root):
+                self.assertEqual(dc.prepare(self.inputs), self.artifact)
+
 
 if __name__ == '__main__':
     unittest.main()

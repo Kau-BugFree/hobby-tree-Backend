@@ -1,6 +1,5 @@
 """Observe two pinned images and exercise synthetic SQLite old -> new -> old, offline."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import subprocess
