@@ -42,6 +42,8 @@ source-lock hash, UID10001, CapEff=0을 먼저 확인한다.
   I/O만 mock으로 바꾸고 DNS/socket 연결도 차단하여 실제 공급자 요청이 발생하지 않는다.
 - HTTPS 고정 origin, 10초 timeout, Accept-Encoding identity, redirect 거절, gzip 거절,
   256KiB 초과 응답 거절을 확인한다.
+  검사 실패를 provider의 예외 변환과 별도로 기록하며, redirect를 따르도록 변이시킨
+  transport에서도 검증이 실패하는 회귀 테스트를 포함한다.
 - provider-state는 일반 quota/circuit table만 만들고 query·key 원문을 저장하지 않는다.
   integrity_check와 분당 6회 예약 후 7번째 요청이 transport 도달 전에 거절되는지 확인한다.
 - 기존 Postgres·SASL·runtime·API 인증 및 upstream worker 회귀 검증도 유지한다.

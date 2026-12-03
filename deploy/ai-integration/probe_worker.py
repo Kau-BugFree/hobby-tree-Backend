@@ -37,6 +37,7 @@ def identity(hashes):
 async def probe(root):
     original_transport = httpx.AsyncHTTPTransport
     requests = []
+    transport_assertions = []
     real_transports = []
     responses = [
         httpx.Response(200, json={'success': True, 'data': []}),
@@ -46,13 +47,19 @@ async def probe(root):
     ]
 
     async def handle(request):
-        require(request.url.scheme == 'https' and request.url.host == 'biz.adpick.co.kr',
-                'PROVIDER_ORIGIN_CHANGED')
-        require(request.method == 'GET' and request.headers['accept-encoding'] == 'identity',
-                'PROVIDER_REQUEST_CHANGED')
-        require(set(request.extensions['timeout'].values()) == {10}, 'TIMEOUT_CHANGED')
+        # The provider translates transport exceptions. Preserve every attempt and failure
+        # independently so an expected ProviderError cannot hide a probe assertion.
         requests.append(request)
-        return responses[len(requests) - 1]
+        try:
+            require(request.url.scheme == 'https' and request.url.host == 'biz.adpick.co.kr',
+                    'PROVIDER_ORIGIN_CHANGED')
+            require(request.method == 'GET' and request.headers['accept-encoding'] == 'identity',
+                    'PROVIDER_REQUEST_CHANGED')
+            require(set(request.extensions['timeout'].values()) == {10}, 'TIMEOUT_CHANGED')
+            return responses[len(requests) - 1]
+        except Exception:
+            transport_assertions.append(True)
+            raise
 
     def factory(*args, **kwargs):
         require(not args and kwargs == {'trust_env': False, 'retries': 0},
@@ -78,6 +85,7 @@ async def probe(root):
                                     'SSL_CERT_FILE': '/not-a-certificate'}), \
                 patch('httpx.AsyncHTTPTransport', side_effect=factory):
             result = await client.search('synthetic query')
+            require(not transport_assertions, 'TRANSPORT_ASSERTION_MASKED')
             require(not result.offers and len(requests) == 1, 'NORMAL_RESPONSE_FAILED')
             for expected in ('PROVIDER_UNAVAILABLE', 'PROVIDER_INVALID_RESPONSE',
                              'PROVIDER_INVALID_RESPONSE'):
@@ -87,6 +95,7 @@ async def probe(root):
                     require(error.code == expected, 'RESPONSE_BOUNDARY_CHANGED')
                 else:
                     raise ValueError('UNSAFE_RESPONSE_ACCEPTED')
+                require(not transport_assertions, 'TRANSPORT_ASSERTION_MASKED')
         require(len(requests) == 4 and len(real_transports) == 1, 'REDIRECT_OR_RETRY_OCCURRED')
         # Only fixed ordinary tables/indexes; external SQL, FTS5 and changesets are not used.
         with sqlite3.connect(settings.state_db_path) as connection:
