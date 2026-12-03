@@ -1,8 +1,11 @@
 """Failure boundaries for an explicitly approved item install; no deployment entry point."""
 import json
+import hashlib
+from contextlib import closing
 import os
 from pathlib import Path
 import subprocess
+import sqlite3
 import uuid
 
 
@@ -12,6 +15,37 @@ class PreservationError(ValueError):
 
 class BackupCleanupError(RuntimeError):
     """A backup process might still run. Do not resume writers or permit another attempt."""
+
+
+def sqlite_state_summary(path, backup_path=None):
+    """SQLite check errors are unverified preservation, never a resolved rollback."""
+    path = Path(path)
+    if path.is_symlink():
+        raise PreservationError('STATE_SYMLINK')
+    if not path.exists():
+        return {'exists': False}
+    def digest(db):
+        value = json.dumps(list(db.iterdump()), sort_keys=True, separators=(',', ':'))
+        return hashlib.sha256(value.encode()).hexdigest()
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+            db.execute('PRAGMA query_only=ON')
+            if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+                raise PreservationError('STATE_INTEGRITY')
+            summary = {'exists': True, 'sha256': digest(db)}
+            if backup_path is not None:
+                # Exclusive creation; retain even an incomplete backup as failure evidence.
+                fd = os.open(backup_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                os.close(fd)
+                with closing(sqlite3.connect(backup_path)) as target:
+                    db.backup(target)
+                    if target.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+                        raise PreservationError('STATE_BACKUP_INVALID')
+                    if digest(target) != summary['sha256']:
+                        raise PreservationError('STATE_BACKUP_MISMATCH')
+            return summary
+    except sqlite3.Error:
+        raise PreservationError('STATE_PRESERVATION_UNVERIFIED') from None
 
 
 def transact(host):

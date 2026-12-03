@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -85,6 +86,43 @@ class EvidenceTests(unittest.TestCase):
                 self.assertEqual(new.parent, Path(tmp))
                 self.assertEqual(json.loads(new.read_text())['reason'], 'ATTEMPT_EXISTS')
             self.assertEqual(len(list(Path(tmp).glob('rejected-attempt-*.json'))), 2)
+
+
+class SQLiteTests(unittest.TestCase):
+    def test_real_backup_preserves_state_and_refuses_existing_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = Path(tmp) / 'state.sqlite3', Path(tmp) / 'backup.sqlite3'
+            with sqlite3.connect(source) as db:
+                db.execute('CREATE TABLE quota(value TEXT)')
+                db.execute("INSERT INTO quota VALUES ('latest')")
+            original = source.read_bytes()
+            summary = safety.sqlite_state_summary(source, target)
+            self.assertEqual(summary, safety.sqlite_state_summary(target))
+            backup = target.read_bytes()
+            with self.assertRaises(FileExistsError): safety.sqlite_state_summary(source, target)
+            self.assertEqual(source.read_bytes(), original)
+            self.assertEqual(target.read_bytes(), backup)
+
+    def test_real_corrupt_database_stays_unresolved_and_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'state.sqlite3'
+            source.write_bytes(b'corrupt sqlite fixture')
+            host = FakeHost()
+            host.backup = lambda: safety.sqlite_state_summary(source)
+            with self.assertRaises(safety.PreservationError): safety.transact(host)
+            self.assertEqual(host.calls[-1], 'mark:recovery_required')
+            self.assertEqual(source.read_bytes(), b'corrupt sqlite fixture')
+
+    def test_dump_database_error_is_typed_and_connection_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'state.sqlite3'
+            source.touch()
+            db = Mock()
+            db.execute.return_value.fetchone.return_value = ('ok',)
+            db.iterdump.side_effect = sqlite3.DatabaseError('corruption')
+            with patch.object(safety.sqlite3, 'connect', return_value=db):
+                with self.assertRaises(safety.PreservationError): safety.sqlite_state_summary(source)
+            db.close.assert_called_once()
 
 
 class DumpTests(unittest.TestCase):
