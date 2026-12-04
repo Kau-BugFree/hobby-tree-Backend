@@ -45,6 +45,8 @@ def validate(report, baseline, *, registry, repository, digest, role, now=None):
         raise ValueError('PAGINATED_SCAN_INCOMPLETE')
     # Renewing the API/worker review must not revive the independently expired DB review.
     window = baseline.get('roleReviews', {}).get(role, baseline)
+    if 'manifestDigest' in window and window['manifestDigest'] != digest:
+        raise ValueError('REVIEW_IMAGE_MISMATCH')
     if not timestamp(window['reviewedAt']) <= now < timestamp(window['expiresAt']):
         raise ValueError('REVIEW_EXPIRED_OR_FUTURE')
     reviewed = baseline['images'].get(role)

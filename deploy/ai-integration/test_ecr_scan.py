@@ -55,7 +55,19 @@ class EcrReceiptGate(unittest.TestCase):
         self.report = json.loads((ROOT / 'fixtures/ecr-basic-worker-20261203.json').read_text(encoding='utf8'))
         self.baseline = json.loads((ROOT / 'ecr-security-review.json').read_text(encoding='utf8'))
         self.baseline['repositories'] = {'api': 'synthetic/items', 'db': 'synthetic/catalog'}
+        # Historic fixture remains tied to the earlier review rather than inheriting a renewal.
+        self.baseline['roleReviews']['api'].update(
+            reviewedAt='2026-12-03T13:44:24Z', expiresAt='2026-12-04T15:00:00Z')
+        self.baseline['roleReviews']['api'].pop('manifestDigest', None)
         self.now = timestamp('2026-12-03T15:00:00Z')
+
+    def test_reviewed_image_digest_is_not_transferable(self):
+        self.use_active_worker()
+        self.baseline['roleReviews']['api']['manifestDigest'] = self.expected['digest']
+        self.check()
+        self.baseline['roleReviews']['api']['manifestDigest'] = 'sha256:' + 'b' * 64
+        with self.assertRaisesRegex(ValueError, 'REVIEW_IMAGE_MISMATCH'):
+            self.check()
 
     def test_active_worker_all_eight_and_each_new_tuple_required(self):
         self.use_active_worker()
