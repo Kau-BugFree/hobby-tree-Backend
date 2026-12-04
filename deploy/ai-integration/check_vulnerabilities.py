@@ -23,7 +23,8 @@ def validate(report, baseline, role, image_id, today=None):
             or not metadata.get('OS', {}).get('Name', '').startswith('13.')
             or not metadata.get('DiffIDs')):
         raise ValueError('SCAN_IMAGE_OR_FORMAT_MISMATCH')
-    if baseline['reviewedOn'] > today.isoformat() or today > date.fromisoformat(baseline['expiresOn']):
+    window = baseline.get('roleReviews', {}).get(role, baseline)
+    if window['reviewedOn'] > today.isoformat() or today > date.fromisoformat(window['expiresOn']):
         raise ValueError('REVIEW_EXPIRED_OR_FUTURE')
     results = report.get('Results')
     if not isinstance(results, list) or not any(r.get('Class') == 'os-pkgs' and r.get('Type') == 'debian' for r in results):

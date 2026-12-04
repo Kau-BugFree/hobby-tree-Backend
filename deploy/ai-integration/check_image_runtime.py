@@ -34,7 +34,7 @@ if sqlite3.sqlite_version_info < (3,46,1): raise RuntimeError('SQLITE_BASELINE')
 for module in ('setuptools','wheel','pip','pkg_resources','psycopg_binary'):
  if importlib.util.find_spec(module) is not None: raise RuntimeError('BUILD_TOOL_REMAINS')
 if psycopg.__version__ != '3.2.13' or psycopg.pq.__impl__ != 'c': raise RuntimeError('DRIVER_BASELINE')
-if not ssl.OPENSSL_VERSION.startswith('OpenSSL 3.5.9 '): raise RuntimeError('OPENSSL_REVIEW_REQUIRED')
+if not ssl.OPENSSL_VERSION.startswith('OpenSSL 3.5.10 '): raise RuntimeError('OPENSSL_REVIEW_REQUIRED')
 ctx=ssl.create_default_context()
 if ctx.verify_flags & ssl.VERIFY_CRL_CHECK_CHAIN: raise RuntimeError('CRL_REVIEW_REQUIRED')
 if not ctx.check_hostname or ctx.verify_mode != ssl.CERT_REQUIRED: raise RuntimeError('TLS_VERIFY_REQUIRED')
