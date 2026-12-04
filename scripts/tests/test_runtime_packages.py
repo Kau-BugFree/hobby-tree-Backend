@@ -31,7 +31,8 @@ class RuntimePackageTests(unittest.TestCase):
                 'libk5crypto3': '1.19.2-2ubuntu0.12', 'libexpat1': '2.4.7-1ubuntu0.11',
                 'libsasl2-2': '2.1.27+dfsg2-3ubuntu1.4',
                 'libsasl2-modules-db': '2.1.27+dfsg2-3ubuntu1.4',
-                'libssh-4': '0.9.6-2ubuntu0.22.04.9', 'libnghttp2-14': '1.43.0-1ubuntu0.5'})
+                'libssh-4': '0.9.6-2ubuntu0.22.04.9', 'libnghttp2-14': '1.43.0-1ubuntu0.5',
+                'libsqlite3-0': '3.37.2-2ubuntu0.10', 'sqlite3': '3.37.2-2ubuntu0.10'})
         query = self.directory / 'dpkg-query'
         query.write_text('''#!/usr/bin/env python3
 import json, os, sys
@@ -52,7 +53,7 @@ print(value)
     def test_exact_security_floors_pass(self):
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(result.stdout.splitlines()), 18)
+        self.assertEqual(len(result.stdout.splitlines()), 20)
 
     def test_patched_libc_does_not_hide_stale_locales_or_openssl(self):
         # Reproduce the failed ECR image: the libc floor alone was insufficient.
@@ -64,9 +65,30 @@ print(value)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('RUNTIME_PACKAGE_REJECTED ' + package, result.stderr)
 
+    def test_sqlite_library_and_cli_must_both_be_patched(self):
+        # Reproduce the rejected image and reject a partial fix of either package.
+        old = 'installed 3.37.2-2ubuntu0.8'
+        for overrides in ({'libsqlite3-0': old, 'sqlite3': old},
+                          {'libsqlite3-0': old}, {'sqlite3': old}):
+            with self.subTest(overrides=overrides):
+                self.assertNotEqual(self.run_guard(overrides).returncode, 0)
+        for package in ('libsqlite3-0', 'sqlite3'):
+            with self.subTest(package=package):
+                self.assertNotEqual(self.run_guard({package: 'installed 3.37.2-2ubuntu0.9'}).returncode, 0)
+                self.assertEqual(self.run_guard({package: 'installed 3.37.2-2ubuntu0.11'}).returncode, 0)
+
+    def test_absent_sqlite_cli_is_allowed_but_library_is_required(self):
+        result = self.run_guard({'sqlite3': None})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('sqlite3 absent (optional CLI)', result.stdout)
+        self.assertNotEqual(self.run_guard({'sqlite3': None, 'libsqlite3-0': None}).returncode, 0)
+        self.assertNotEqual(self.run_guard({'sqlite3': 'config-files 3.37.2-2ubuntu0.10'}).returncode, 0)
+
     def test_lower_missing_and_unconfigured_packages_fail(self):
         for package in self.versions:
             for value in ('installed 0.0', None, 'config-files 999:99.0'):
+                if package == 'sqlite3' and value is None:
+                    continue  # The unused CLI need not be installed.
                 with self.subTest(package=package, value=value):
                     self.assertNotEqual(self.run_guard({package: value}).returncode, 0)
 
