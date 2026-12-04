@@ -3,7 +3,19 @@
 # Run during image build and against the built image. Never access AWS or secrets.
 set -eu
 while read -r package minimum; do
-    installed=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package")
+    # ECR can report the sqlite3 source package although only libsqlite3-0 is installed.
+    # Never install the unused CLI just to satisfy a source-package finding.
+    if installed=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package" 2>/dev/null); then
+        :
+    else
+        query_status=$?
+        if [ "$package" = sqlite3 ] && [ "$query_status" -eq 1 ] && [ -z "$installed" ]; then
+            printf 'sqlite3 absent (optional CLI)\n'
+            continue
+        fi
+        printf 'RUNTIME_PACKAGE_QUERY_FAILED %s\n' "$package" >&2
+        exit 1
+    fi
     status=${installed%% *}
     version=${installed#* }
     if [ "$status" != installed ] || ! dpkg --compare-versions "$version" ge "$minimum"; then
@@ -30,4 +42,6 @@ libsasl2-2 2.1.27+dfsg2-3ubuntu1.4
 libsasl2-modules-db 2.1.27+dfsg2-3ubuntu1.4
 libssh-4 0.9.6-2ubuntu0.22.04.9
 libnghttp2-14 1.43.0-1ubuntu0.5
+libsqlite3-0 3.37.2-2ubuntu0.10
+sqlite3 3.37.2-2ubuntu0.10
 PACKAGES
