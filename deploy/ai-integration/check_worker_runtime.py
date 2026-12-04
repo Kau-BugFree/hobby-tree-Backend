@@ -20,7 +20,8 @@ def check(image):
     if result.returncode:
         raise ValueError('WORKER_BOUNDARY_PROBE_FAILED')
     report = json.loads(result.stdout)
-    if report.get('status') != 'WORKER_BOUNDARIES_VERIFIED' or report.get('externalCalls') != 0:
+    if (report.get('status') != 'WORKER_BOUNDARIES_VERIFIED' or report.get('externalCalls') != 0
+            or report.get('rateLimit') != 10):
         raise ValueError('WORKER_BOUNDARY_RESULT_INVALID')
     print(json.dumps(report))
 

@@ -89,6 +89,7 @@ async def probe(root):
     settings = Settings(adpick_api_key='synthetic-worker-key', adpick_filtering_approved=True,
                         storage_approved=True, state_db_path=root / 'provider.sqlite3',
                         circuit_failure_threshold=10)
+    require(settings.rate_limit_per_minute == 10, 'RATE_LIMIT_CHANGED')
     client = AdpickClient(settings, clock=lambda: 1000.0)
     try:
         # Malicious proxy/CA environment must not replace the production transport policy.
@@ -120,9 +121,9 @@ async def probe(root):
             dump = '\n'.join(connection.iterdump())
             require('synthetic-worker-key' not in dump and 'synthetic query' not in dump,
                     'SQLITE_SECRET_OR_QUERY_STORED')
-        # Six reservations total are allowed; the seventh is rejected before transport IO.
-        client._state.reserve(1000.0)
-        client._state.reserve(1000.0)
+        # Ten reservations total are allowed; the eleventh is rejected before transport IO.
+        for _ in range(6):
+            client._state.reserve(1000.0)
         try:
             await client.search('synthetic query')
         except ProviderError as error:
@@ -152,7 +153,7 @@ def main():
         return 1
     print(json.dumps({'status': 'WORKER_BOUNDARIES_VERIFIED', 'externalCalls': 0,
                       'tlsVerification': True, 'redirects': False, 'responseLimit': MAX_RESPONSE_BYTES,
-                      'rateLimit': 6, 'state': 'synthetic-only', 'deploymentApproved': False}))
+                      'rateLimit': 10, 'state': 'synthetic-only', 'deploymentApproved': False}))
     return 0
 
 
