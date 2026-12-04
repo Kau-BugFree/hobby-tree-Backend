@@ -64,6 +64,32 @@ def failure_diagnostic(error):
     return record
 
 
+def merged_develop_sources(head):
+    """Enumerate all PRs in creation order; state/base filtering would shift page membership."""
+    matched = []
+    seen = set()
+    for page in range(1, 21):
+        prs = RELEASE.PUBLISH.api_json(
+            'pulls?state=all&sort=created&direction=asc&per_page=100&page=' + str(page),
+            RELEASE.TARGET)
+        require(isinstance(prs, list) and len(prs) <= 100, 'Invalid develop PR page.')
+        for pr in prs:
+            number = pr.get('number')
+            require(type(number) is int and number > 0 and number not in seen,
+                    'Incomplete or overlapping develop PR pages.')
+            seen.add(number)
+            if (pr.get('state') == 'closed' and pr.get('merged_at') and pr.get('merge_commit_sha')
+                    and pr.get('base', {}).get('ref') == 'develop'
+                    and (pr.get('base', {}).get('repo') or {}).get('full_name') == RELEASE.REPOSITORY
+                    and (pr.get('head', {}).get('repo') or {}).get('full_name') == RELEASE.REPOSITORY
+                    and head in (pr['merge_commit_sha'], pr['head'].get('sha'))):
+                matched.append(pr)
+        # Do not accept an early match: a later page may contain another exact match.
+        if len(prs) < 100:
+            return matched
+    require(False, 'Develop PR history exceeds the verified pagination bound.')
+
+
 def provenance(sha):
     """Main Merge Commit from develop or a frozen, merged develop source; never arbitrary heads."""
     pub = RELEASE.PUBLISH
@@ -84,12 +110,7 @@ def provenance(sha):
     if matched[0]['head']['ref'] != 'develop':
         # A branch-name convention alone never authorizes new/unreviewed code.
         stage('provenance_develop_pr')
-        sources = pub.api_json('commits/' + head + '/pulls?per_page=100', target)
-        merged = [pr for pr in sources if pr.get('merged_at') and pr.get('merge_commit_sha')
-                  and pr.get('base', {}).get('ref') == 'develop'
-                  and pr.get('base', {}).get('repo', {}).get('full_name') == RELEASE.REPOSITORY
-                  and pr.get('head', {}).get('repo', {}).get('full_name') == RELEASE.REPOSITORY
-                  and head in (pr['merge_commit_sha'], pr['head']['sha'])]
+        merged = merged_develop_sources(head)
         require(len(merged) == 1, 'Frozen head must be an exact head or merge of a merged develop PR.')
         stage('provenance_lineage')
         lineage = pub.api_json('compare/' + head + '...develop', target)
