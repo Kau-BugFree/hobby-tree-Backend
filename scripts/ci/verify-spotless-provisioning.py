@@ -66,8 +66,18 @@ def main():
             command.append("--offline")
 
         def run(label, task, expected_success=True):
-            result = subprocess.run(command + [task], cwd=ROOT, capture_output=True,
-                                    text=True, encoding="utf-8", errors="replace", timeout=240)
+            try:
+                result = subprocess.run(command + [task], cwd=ROOT, capture_output=True,
+                                        text=True, encoding="utf-8", errors="replace", timeout=240)
+            except subprocess.TimeoutExpired as exc:
+                # TimeoutExpired can contain bytes even when text=True was requested.
+                output = "".join(
+                    part.decode("utf-8", errors="replace") if isinstance(part, bytes) else part or ""
+                    for part in (exc.stdout, exc.stderr)
+                )
+                (logs / (label + ".log")).write_text(output, encoding="utf-8")
+                print(output, flush=True)
+                raise
             output = result.stdout + result.stderr
             (logs / (label + ".log")).write_text(output, encoding="utf-8")
             if (result.returncode == 0) != expected_success:
