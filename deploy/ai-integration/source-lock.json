@@ -1,28 +1,28 @@
 {
-  "revision": "cb21fa89d8d325cfb5176a8e142fda5d6b34eb87",
+  "revision": "9906ade78c5740f658d2333ef3d773c3d6d2675c",
   "files": [
     {
       "sha256": "2f3cab2a332148e256028d4c1375183cf6424dd0f9e636a9f30559583a2129f3",
       "path": "item_recommender/__init__.py"
     },
     {
-      "sha256": "874ebd55b9cd9dbe60b32225fe313ff94f68ccff30dbb471fc8a52bd3c5329a4",
+      "sha256": "d12c55bb144bf773426da6f1ace28e24740ef925085c7c59754f63892e49b752",
       "path": "item_recommender/batch.py"
     },
     {
-      "sha256": "b103fb8c89eca8620a76ef9908728934a4b0b37d95ae2b7830d2cdb5d701087c",
+      "sha256": "0a358c7d6dc260ad762149615a4090a33d1121850e18b6dab782f08746cea286",
       "path": "item_recommender/catalog_domain.py"
     },
     {
-      "sha256": "2d5bda698889fdd66d6c7a96dfe7b919337b221ec13d0906ac2d14a6922e475a",
+      "sha256": "8cb8d18358fa9f37222c2825053fc7aeabb558fbc05d0e83e70e097e41902cf8",
       "path": "item_recommender/catalog_store.py"
     },
     {
-      "sha256": "5b99e0fd18262f7363b36e490c76a5fc64a94fba04b8bc0c81898e4077c49dd8",
+      "sha256": "99020f6d61789502483fa2e03b944a266b0a69a3e92f9a556c54e063baa67d50",
       "path": "item_recommender/cli.py"
     },
     {
-      "sha256": "694a4b021289548fc8e5c342fd79c8e1b632b533c2cbdecb1776fceae249655b",
+      "sha256": "0aaa4d3d4a81dd6936d96b7eae5b9faea9239a69773d5a0fd85958ce2073925f",
       "path": "item_recommender/config.py"
     },
     {
@@ -170,11 +170,11 @@
       "path": "tests/fixtures/item-material-export-v1.json"
     },
     {
-      "sha256": "eca954301d80c1bb11fce8bd0dfb3948bde0cf7e22e15e77309a586a41faff8d",
+      "sha256": "e43a4c730f30f5c065e385c9fd9f909d5f06184fafe660e6e83c4e53de0a4469",
       "path": "tests/test_api.py"
     },
     {
-      "sha256": "0ce9cae8cbf80f76bdc0c04196045eec6890b7a6eb6eaf382d17e46d633fbbd1",
+      "sha256": "285540bc943d6c3f7f69c9ef265e6cdece5a18bf95b0b2c3d168b7dcfbcc42e8",
       "path": "tests/test_batch.py"
     },
     {
@@ -182,7 +182,7 @@
       "path": "tests/test_be_material_sync_contract.py"
     },
     {
-      "sha256": "57c325e259aaf1819730206523646594be6035db126a0a0ec635147430d0d8a6",
+      "sha256": "a7c46fb9769d90f067ecb2c626a6b88b8971aa5425ef04150ca5c83fdc385be1",
       "path": "tests/test_catalog_store.py"
     },
     {
@@ -210,11 +210,11 @@
       "path": "tests/test_material_sync.py"
     },
     {
-      "sha256": "9d2b7bb95addb3ac238d31938003bd4cb507d2b967d8793ade93bb422fdc705e",
+      "sha256": "f58b8c8a4ab99e4e18623d0485f9b61aa7ec0ac7f434226d7beb60e6c5871618",
       "path": "tests/test_postgres_catalog.py"
     },
     {
-      "sha256": "f36da8984890a514f6f6c8b2d7f09a797a38b9f4f551e329c5a90c828ea568df",
+      "sha256": "6cc7606995cfec31dca9db796ff719305895ae7ce3ccd2ebddd357779dcb7807",
       "path": "tests/test_provider_state.py"
     },
     {

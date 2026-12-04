@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Kau-BugFree/hobby-tree-AI
-          ref: cb21fa89d8d325cfb5176a8e142fda5d6b34eb87
+          ref: 9906ade78c5740f658d2333ef3d773c3d6d2675c
           path: ai-source
           persist-credentials: false
       - name: Verify and export reviewed source only

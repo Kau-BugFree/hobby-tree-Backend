@@ -65,7 +65,7 @@ def verify(config, *, collection=False, provider_state_dir=None):
     worker = services['item-worker']
     if collection:
         assert services['item-api']['restart'] == 'unless-stopped'
-        assert worker['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=='6'
+        assert worker['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=='10'
         assert worker['networks']['provider-egress'] in (None,{})
         assert isinstance(provider_state_dir, str)
         path = PurePosixPath(provider_state_dir)
