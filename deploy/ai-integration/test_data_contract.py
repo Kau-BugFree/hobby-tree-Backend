@@ -53,6 +53,23 @@ class ItemDataContract(unittest.TestCase):
                 ValueError, 'DATA_SOURCE_REVISION_CHANGED'):
             dc.review()
 
+    def test_new_source_changes_only_reviewed_runtime_files(self):
+        old = json.loads((self.active_root / 'data-contract-review.json').read_text(encoding='utf8'))
+        lock = json.loads((self.active_root / 'source-lock.json').read_text(encoding='utf8'))
+        self.assertEqual(lock['revision'], '9906ade78c5740f658d2333ef3d773c3d6d2675c')
+        current = {'/app/' + row['path']: row['sha256'] for row in lock['files']
+                   if not row['path'].startswith('tests/')}
+        previous = {key: value for key, value in old['candidate']['files'].items()
+                    if key.startswith('/app/')}
+        self.assertEqual(set(current), set(previous))
+        self.assertEqual({key for key in current if current[key] != previous[key]}, {
+            '/app/item_recommender/batch.py',
+            '/app/item_recommender/catalog_domain.py',
+            '/app/item_recommender/catalog_store.py',
+            '/app/item_recommender/cli.py',
+            '/app/item_recommender/config.py',
+        })
+
     def test_null_or_invalid_contract_blocks_before_mutation(self):
         original = copy.deepcopy(self.policy)
         for value in (None, '', 'null', 'abc', '0' * 64, 123, [], {}):
