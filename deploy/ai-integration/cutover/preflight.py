@@ -17,6 +17,7 @@ PLAN=json.loads((ROOT/'install-scope.json').read_text())
 WORK=Path(PLAN['work'])
 EVIDENCE=AttemptEvidence(WORK)
 OLD=PLAN['previousImage']; NEW=PLAN['candidateImage']; POLICY=Path(PLAN['policy'])
+PACKAGE_VERIFIED=False
 def require(ok,reason):
  if not ok: raise ValueError(reason)
 def run(args,timeout=120,data=None,env=None):
@@ -41,7 +42,8 @@ def scan():
  dump(WORK/'scan.json',report)
  return counts
 def main():
- os.umask(0o077);verify_package(ROOT);window()
+ global PACKAGE_VERIFIED
+ os.umask(0o077);verify_package(ROOT);PACKAGE_VERIFIED=True;window()
  require(os.geteuid()==0,'ROOT_REQUIRED')
  require(sqlite3.sqlite_version_info >= (3,37,0),'SQLITE_TABLE_METADATA_REQUIRED')
  require(digest(POLICY)==PLAN['policySha256'],'POLICY_DRIFT')
@@ -110,5 +112,5 @@ if __name__=='__main__':
  try:main()
  except Exception as e:
   reason=str(e) if isinstance(e,ValueError) else type(e).__name__
-  EVIDENCE.failure(reason)
+  if PACKAGE_VERIFIED:EVIDENCE.failure(reason)
   print(json.dumps({'status':'PREFLIGHT_FAILED_NO_SERVICE_CHANGE','reason':reason}));raise SystemExit(1)
