@@ -1,0 +1,9 @@
+{
+  "previousDataContract": "dfcf8da6cddf6cb6b38df5a9c2531a56ee403677dd52d5ed7d23305418f57ffd",
+  "candidateDataContract": "da3d4f4f2f4819afa2d1801ffa496ccfb4f0d836bb4fd377d731c2bcac32e54e",
+  "previousSource": "cb21fa89d8d325cfb5176a8e142fda5d6b34eb87",
+  "candidateSource": "9906ade78c5740f658d2333ef3d773c3d6d2675c",
+  "previousImage": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-items@sha256:4547e2106173aa7f8db2798358df517e58fefb78a450eefc9a6b3df63e1e23cb",
+  "candidateImage": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-items@sha256:3701c88f01ef6613587c31a8206bf711f620a8ad746f472fe34270e965713ec3",
+  "databaseImage": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-item-catalog@sha256:ba447a055c5336586ef4aad9d536cef5a05d6908817789ed417dd4fdd0cd2ebd"
+}

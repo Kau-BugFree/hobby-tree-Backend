@@ -87,6 +87,35 @@ def candidate_policy(policy, artifact):
     return result
 
 
+def candidate_policy_transition(policy, artifact):
+    """Review one existing non-null contract before proposing a new one.
+
+    This is an offline proposal, not permission to switch images or write policy.
+    """
+    expected = verify_artifact(artifact)
+    transition = json.loads((ROOT / 'data-contract-transition-review.json').read_text(encoding='utf8'))
+    spec = review()
+    require(set(transition) == {'previousDataContract', 'candidateDataContract',
+                               'previousSource', 'candidateSource', 'previousImage',
+                               'candidateImage', 'databaseImage'}, 'DATA_TRANSITION_FIELDS')
+    require(transition['candidateDataContract'] == expected
+            and transition['previousSource'] == spec['previous']['source']
+            and transition['candidateSource'] == spec['candidate']['source']
+            and transition['previousImage'] == spec['previous']['image']
+            and transition['candidateImage'] == spec['candidate']['image']
+            and transition['databaseImage'] == spec['databaseImage'],
+            'DATA_TRANSITION_REVIEW_DRIFT')
+    require(isinstance(policy, dict) and isinstance(policy.get('services'), dict)
+            and isinstance(policy['services'].get('item-api'), dict),
+            'ITEM_POLICY_REQUIRED')
+    require(policy['services']['item-api'].get('dataContract')
+            == transition['previousDataContract'], 'PREVIOUS_DATA_CONTRACT_DRIFT')
+    result = copy.deepcopy(policy)
+    result['services']['item-api']['dataContract'] = expected
+    verify_policy(result, artifact)
+    return result
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('evidence', type=Path)
