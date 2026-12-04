@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Kau-BugFree/hobby-tree-AI
-          ref: cb21fa89d8d325cfb5176a8e142fda5d6b34eb87
+          ref: 9906ade78c5740f658d2333ef3d773c3d6d2675c
           path: ai-source
           persist-credentials: false
       - name: Verify and export reviewed source only
@@ -39,7 +39,7 @@ jobs:
       - name: Verify production worker defaults without provider calls
         run: |
           docker run --rm --network none --read-only --entrypoint python hobbytree/item-api:ci -c \
-            'from item_recommender.config import Settings; s=Settings.from_env(); assert (s.timeout_seconds,s.worker_poll_seconds,s.lease_seconds,s.rate_limit_per_minute)==(10,10,30,6); assert not s.storage_approved and not s.adpick_filtering_approved'
+            'from item_recommender.config import Settings; s=Settings.from_env(); assert (s.timeout_seconds,s.poll_interval,s.lease_seconds,s.rate_limit_per_minute)==(10,10,30,10); assert not s.storage_approved and not s.adpick_filtering_approved'
       - name: Linux isolated contracts (no network)
         run: |
           docker run --rm --network none --read-only --user 0:0 --tmpfs /tmp:rw,mode=1777 \

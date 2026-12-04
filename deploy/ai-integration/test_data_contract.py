@@ -22,11 +22,53 @@ def evidence():
 
 class ItemDataContract(unittest.TestCase):
     def setUp(self):
+        # These cases exercise the previously reviewed cb21 image contract. The
+        # active 9906 source lock must keep rejecting that historical review.
+        self.active_root = dc.ROOT
+        self.fixture_dir = tempfile.TemporaryDirectory()
+        root = Path(self.fixture_dir.name)
+        for name in ('data-contract-review.json', 'source-lock.json', 'entrypoint.py',
+                     'import_export.py', 'DATA-CONTRACT.md'):
+            (root / name).write_bytes((self.active_root / name).read_bytes())
+        spec = json.loads((root / 'data-contract-review.json').read_text(encoding='utf8'))
+        lock = json.loads((root / 'source-lock.json').read_text(encoding='utf8'))
+        lock['revision'] = spec['candidate']['source']
+        for row in lock['files']:
+            path = '/app/' + row['path']
+            if path in spec['candidate']['files']:
+                row['sha256'] = spec['candidate']['files'][path]
+        (root / 'source-lock.json').write_text(json.dumps(lock), encoding='utf8')
+        self.root_patch = patch.object(dc, 'ROOT', root)
+        self.root_patch.start()
+        self.addCleanup(self.root_patch.stop)
+        self.addCleanup(self.fixture_dir.cleanup)
         self.inputs = evidence()
         self.artifact = dc.prepare(self.inputs)
         self.policy = {'enabled': False, 'services': {
             'item-api': {'dataContract': None, 'runtimeContract': 'keep-runtime', 'initialImage': 'keep-image'},
             'coach': {'dataContract': 'keep-coach'}}, 'protectedFiles': {'file': 'keep-hash'}}
+
+    def test_active_source_cannot_reuse_historical_contract(self):
+        with patch.object(dc, 'ROOT', self.active_root), self.assertRaisesRegex(
+                ValueError, 'DATA_SOURCE_REVISION_CHANGED'):
+            dc.review()
+
+    def test_new_source_changes_only_reviewed_runtime_files(self):
+        old = json.loads((self.active_root / 'data-contract-review.json').read_text(encoding='utf8'))
+        lock = json.loads((self.active_root / 'source-lock.json').read_text(encoding='utf8'))
+        self.assertEqual(lock['revision'], '9906ade78c5740f658d2333ef3d773c3d6d2675c')
+        current = {'/app/' + row['path']: row['sha256'] for row in lock['files']
+                   if not row['path'].startswith('tests/')}
+        previous = {key: value for key, value in old['candidate']['files'].items()
+                    if key.startswith('/app/')}
+        self.assertEqual(set(current), set(previous))
+        self.assertEqual({key for key in current if current[key] != previous[key]}, {
+            '/app/item_recommender/batch.py',
+            '/app/item_recommender/catalog_domain.py',
+            '/app/item_recommender/catalog_store.py',
+            '/app/item_recommender/cli.py',
+            '/app/item_recommender/config.py',
+        })
 
     def test_null_or_invalid_contract_blocks_before_mutation(self):
         original = copy.deepcopy(self.policy)

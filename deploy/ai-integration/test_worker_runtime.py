@@ -11,7 +11,7 @@ class WorkerRuntimeGate(unittest.TestCase):
     @patch('check_worker_runtime.subprocess.run')
     def test_isolation_and_source_binding(self, run):
         run.return_value = SimpleNamespace(returncode=0, stdout=json.dumps(
-            {'status': 'WORKER_BOUNDARIES_VERIFIED', 'externalCalls': 0}))
+            {'status': 'WORKER_BOUNDARIES_VERIFIED', 'externalCalls': 0, 'rateLimit': 10}))
         with patch('builtins.print'):
             check('example.invalid/api@sha256:' + 'a' * 64)
         args = run.call_args.args[0]
@@ -27,7 +27,8 @@ class WorkerRuntimeGate(unittest.TestCase):
     @patch('check_worker_runtime.subprocess.run')
     def test_failed_or_incomplete_receipt_blocks(self, run):
         for status, body in ((1, '{}'), (0, '{}'), (0, 'not-json'),
-                             (0, '{"status":"WORKER_BOUNDARIES_VERIFIED","externalCalls":1}')):
+                             (0, '{"status":"WORKER_BOUNDARIES_VERIFIED","externalCalls":1}'),
+                             (0, '{"status":"WORKER_BOUNDARIES_VERIFIED","externalCalls":0,"rateLimit":6}')):
             with self.subTest(status=status, body=body):
                 run.return_value = SimpleNamespace(returncode=status, stdout=body)
                 with self.assertRaises(ValueError):

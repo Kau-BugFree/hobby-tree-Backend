@@ -40,7 +40,7 @@ def main():
         legacy=root/'legacy-overlay.json'
         legacy.write_text(json.dumps({'services':{'item-api':{'environment':{'ADPICK_STORAGE_APPROVED':'true'}},
             'item-worker':{'restart':'unless-stopped','environment':{'ADPICK_STORAGE_APPROVED':'true','ADPICK_FILTERING_APPROVED':'true',
-                'ADPICK_RATE_LIMIT_PER_MINUTE':'6','STATE_DB_PATH':'/var/lib/item-provider-state/provider-state.sqlite3'},
+                'ADPICK_RATE_LIMIT_PER_MINUTE':'10','STATE_DB_PATH':'/var/lib/item-provider-state/provider-state.sqlite3'},
                 'volumes':[{'type':'bind','source':str(state),'target':'/var/lib/item-provider-state',
                             'bind':{'create_host_path':False}}],
                 'networks':['catalog','provider-egress']}},'networks':{'provider-egress':{}}}))
@@ -60,7 +60,7 @@ def main():
         again=host.render_config()
         verify(again,collection=True,provider_state_dir=str(state))
         assert set(again['services']['item-worker']['networks'])=={'catalog','provider-egress'}
-        assert again['services']['item-worker']['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=='6'
+        assert again['services']['item-worker']['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=='10'
         assert contracts.compose_contract(again,'item-api')==candidate['service']['composeContract']
         changed=root/'override.json'
         changed.write_text(json.dumps({'services':{'item-api':{'image':'example.test/new@sha256:'+'c'*64}}}))
@@ -68,7 +68,7 @@ def main():
         assert set(replaced['services'])==set(config['services'])
         assert replaced['services']['item-worker']['image']==config['services']['item-worker']['image']
         assert set(replaced['services']['item-worker']['networks'])=={'catalog','provider-egress'}
-        assert replaced['services']['item-worker']['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=='6'
+        assert replaced['services']['item-worker']['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=='10'
         assert contracts.compose_contract(replaced,'item-api')==candidate['service']['composeContract']
         assert marker.read_bytes()==b'preserve-synthetic-data'
         print('COLLECTION_RENDER_STAGE_RERENDER_PRESERVED_NO_START')
