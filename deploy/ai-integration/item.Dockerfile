@@ -14,7 +14,7 @@ WORKDIR /app
 COPY --from=items . /app/
 RUN --mount=from=driver-build,source=/wheels,target=/wheels,ro \
     python -m pip install --no-cache-dir setuptools==80.9.0 \
-    && python -m pip install --no-cache-dir --no-build-isolation . \
+    && python -m pip install --no-cache-dir --no-build-isolation . 'opentelemetry-api==1.45.3' \
     && python -m pip install --no-cache-dir --no-index --find-links=/wheels 'psycopg[c]==3.2.13'
 COPY deploy/ai-integration/entrypoint.py deploy/ai-integration/import_export.py /integration/
 LABEL org.opencontainers.image.source="https://github.com/Kau-BugFree/hobby-tree-AI" \

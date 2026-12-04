@@ -30,6 +30,8 @@ class ItemDataContract(unittest.TestCase):
         for name in ('data-contract-review.json', 'source-lock.json', 'entrypoint.py',
                      'import_export.py', 'DATA-CONTRACT.md'):
             (root / name).write_bytes((self.active_root / name).read_bytes())
+        (root / 'data-contract-review.json').write_bytes(
+            (self.active_root / 'fixtures' / 'data-contract-review-cb21.json').read_bytes())
         spec = json.loads((root / 'data-contract-review.json').read_text(encoding='utf8'))
         lock = json.loads((root / 'source-lock.json').read_text(encoding='utf8'))
         lock['revision'] = spec['candidate']['source']
@@ -49,9 +51,68 @@ class ItemDataContract(unittest.TestCase):
             'coach': {'dataContract': 'keep-coach'}}, 'protectedFiles': {'file': 'keep-hash'}}
 
     def test_active_source_cannot_reuse_historical_contract(self):
-        with patch.object(dc, 'ROOT', self.active_root), self.assertRaisesRegex(
-                ValueError, 'DATA_SOURCE_REVISION_CHANGED'):
+        (dc.ROOT / 'source-lock.json').write_bytes(
+            (self.active_root / 'source-lock.json').read_bytes())
+        with self.assertRaisesRegex(ValueError, 'DATA_SOURCE_REVISION_CHANGED'):
             dc.review()
+
+    def test_active_source_accepts_only_reviewed_9906_ecr_evidence(self):
+        artifact = json.loads((self.active_root / 'fixtures' /
+                               'data-contract-9906-evidence.json').read_text(encoding='utf8'))
+        with patch.object(dc, 'ROOT', self.active_root):
+            self.assertEqual(dc.verify_artifact(artifact),
+                             'da3d4f4f2f4819afa2d1801ffa496ccfb4f0d836bb4fd377d731c2bcac32e54e')
+            self.assertEqual(dc.review()['candidate']['source'],
+                             '9906ade78c5740f658d2333ef3d773c3d6d2675c')
+            old_policy = copy.deepcopy(self.policy)
+            old_policy['services']['item-api']['dataContract'] = self.artifact['dataContract']
+            with self.assertRaisesRegex(ValueError, 'EXISTING_DATA_CONTRACT_REVIEW_REQUIRED'):
+                dc.candidate_policy(old_policy, artifact)
+
+    def test_existing_contract_transition_is_exact_and_pure(self):
+        artifact = json.loads((self.active_root / 'fixtures' /
+                               'data-contract-9906-evidence.json').read_text(encoding='utf8'))
+        original = copy.deepcopy(self.policy)
+        original['services']['item-api']['dataContract'] = (
+            'dfcf8da6cddf6cb6b38df5a9c2531a56ee403677dd52d5ed7d23305418f57ffd')
+        before = copy.deepcopy(original)
+        with patch.object(dc, 'ROOT', self.active_root):
+            proposal = dc.candidate_policy_transition(original, artifact)
+            self.assertEqual(original, before)
+            self.assertEqual(proposal['services']['item-api']['dataContract'],
+                             artifact['dataContract'])
+            proposal['services']['item-api']['dataContract'] = before['services']['item-api']['dataContract']
+            self.assertEqual(proposal, before)
+            for wrong in (None, '0' * 64, artifact['dataContract']):
+                original['services']['item-api']['dataContract'] = wrong
+                with self.subTest(wrong=wrong), self.assertRaisesRegex(
+                        ValueError, 'PREVIOUS_DATA_CONTRACT_DRIFT'):
+                    dc.candidate_policy_transition(original, artifact)
+
+    def test_transition_review_or_artifact_drift_blocks(self):
+        artifact = json.loads((self.active_root / 'fixtures' /
+                               'data-contract-9906-evidence.json').read_text(encoding='utf8'))
+        policy = copy.deepcopy(self.policy)
+        policy['services']['item-api']['dataContract'] = (
+            'dfcf8da6cddf6cb6b38df5a9c2531a56ee403677dd52d5ed7d23305418f57ffd')
+        for field in ('candidateDataContract', 'previousSource', 'candidateImage', 'databaseImage'):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                for name in ('data-contract-review.json', 'data-contract-transition-review.json',
+                             'source-lock.json', 'entrypoint.py', 'import_export.py',
+                             'DATA-CONTRACT.md'):
+                    (root / name).write_bytes((self.active_root / name).read_bytes())
+                transition = json.loads((root / 'data-contract-transition-review.json').read_text())
+                transition[field] = 'changed'
+                (root / 'data-contract-transition-review.json').write_text(json.dumps(transition))
+                with patch.object(dc, 'ROOT', root), self.subTest(field=field), self.assertRaisesRegex(
+                        ValueError, 'DATA_TRANSITION_REVIEW_DRIFT'):
+                    dc.candidate_policy_transition(policy, artifact)
+        altered = copy.deepcopy(artifact)
+        altered['dataContract'] = '0' * 64
+        with patch.object(dc, 'ROOT', self.active_root), self.assertRaisesRegex(
+                ValueError, 'DATA_ARTIFACT_MISMATCH'):
+            dc.candidate_policy_transition(policy, altered)
 
     def test_new_source_changes_only_reviewed_runtime_files(self):
         old = json.loads((self.active_root / 'data-contract-review.json').read_text(encoding='utf8'))
@@ -59,7 +120,7 @@ class ItemDataContract(unittest.TestCase):
         self.assertEqual(lock['revision'], '9906ade78c5740f658d2333ef3d773c3d6d2675c')
         current = {'/app/' + row['path']: row['sha256'] for row in lock['files']
                    if not row['path'].startswith('tests/')}
-        previous = {key: value for key, value in old['candidate']['files'].items()
+        previous = {key: value for key, value in old['previous']['files'].items()
                     if key.startswith('/app/')}
         self.assertEqual(set(current), set(previous))
         self.assertEqual({key for key in current if current[key] != previous[key]}, {
