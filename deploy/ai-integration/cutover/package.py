@@ -8,8 +8,9 @@ import re
 import sys
 
 HERE = Path(__file__).resolve().parent
-INTEGRATION = HERE.parent
-AI_RELEASE = INTEGRATION.parent / 'ai-release'
+# Source tree keeps cutover/ under ai-integration; the handoff is flattened.
+INTEGRATION = HERE if (HERE / 'data_contract.py').is_file() else HERE.parent
+AI_RELEASE = HERE if (HERE / 'contracts.py').is_file() else INTEGRATION.parent / 'ai-release'
 sys.path.insert(0, str(INTEGRATION))
 from data_contract import verify_artifact  # noqa: E402
 

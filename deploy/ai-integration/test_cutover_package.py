@@ -1,7 +1,9 @@
 """Offline package checks; no host, Docker, AWS, or paid calls."""
 import copy
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -55,6 +57,10 @@ class CutoverPackageTests(unittest.TestCase):
             self.assertFalse(receipt['operationalChangesPerformed'])
             self.assertEqual(receipt['paidCalls'], 0)
             self.assertEqual(verify_package(target), plan)
+            environment = dict(os.environ, PYTHONPATH=str(target))
+            subprocess.run([sys.executable, '-c',
+                            'import package; package.verify_package(package.HERE)'],
+                           cwd=target, env=environment, check=True, capture_output=True)
             (target / 'install.py').write_text('tampered', encoding='utf8')
             with self.assertRaisesRegex(ValueError, 'CUTOVER_PACKAGE_DRIFT'):
                 verify_package(target)
