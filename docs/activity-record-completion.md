@@ -20,7 +20,13 @@ Issue #236. develop 9f0a015의 API-26~28·V29를 기반으로 한다.
 - 동일 종료 비교는 expectedVersion 제외, 선택 필드 생략/null 동일이다. 상태와 무관하게 유효한 선택 feedback/notDoneReason을 보존하고 문자열 공백까지 비교한다. 다른 종료는 RECORD409_2다.
 - 동일 재요청은 최초 result를 그대로 재전송한다. 당시 growthApplied/count/단계/version/시각을 현재 값으로 다시 계산하거나 성장 기여를 추가하지 않는다. 재전송도 ACTIVE 회원·소유권·ACTIVE 나무 조건을 검증한다.
 
-## V30·범위
+## 현재 다음 활동 추천 연동
+
+V34 이후 구현에서는 최초 종료 트랜잭션에 피드백 분석 PENDING 행도 함께 저장한다. 완료 응답과 성장 적용은 외부 AI 응답을 기다리지 않으며 동일 완료 재요청은 분석을 중복 예약하지 않는다. 따라서 완료 성공은 분석·추천 완료를 뜻하지 않는다.
+
+앱은 완료 성공 후 별도 `GET /api/v1/user-hobbies/{userHobbyId}/next-activities`를 호출해 반환된 status에 따라 다음 화면을 구성한다. 이 GET은 AI 프로필·순위 요청을 수행할 수 있으므로 단순 건강 검사나 자동 반복 폴링 용도로 사용하지 않는다. 분석 완료 상태를 기다리는 공개 polling API는 없다. [프론트·QA 계약](next-activity-frontend-qa.md), [삭제·실행 선점 정책](next-activity-feedback-deletion.md)을 참고한다.
+
+## V30 도입 범위 (이력)
 
 V30은 nullable 미수행 이유와 불변 activity_completion_receipts만 추가한다. V1~V29 및 기존 행·체험 종료·원장 값은 변경하지 않고 과거 이유/응답을 백필하지 않는다. 만족도·난이도·메모는 기존 컬럼을 재사용한다. receipt 수정/직접 삭제는 차단하며 기존 회원/나무 purge cascade는 유지한다.
 API-30·API-50은 구현·병합됐고 실제 외부 참여 증명은 별도 후속이다. 현재 owner 조회에서 삭제 기록을 먼저 제외해 완료 receipt 재전송으로 삭제를 되돌리지 않는다. API-50으로 기여가 취소된 뒤 새 기록 완료는 유효 기여가 없으면 다시 기여할 수 있다. 실제 활동 hard delete는 기존 FK로 계속 차단된다.

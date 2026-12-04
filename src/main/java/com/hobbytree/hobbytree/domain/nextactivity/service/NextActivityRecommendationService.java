@@ -49,7 +49,7 @@ public class NextActivityRecommendationService {
   private final ObjectMapper mapper;
 
   public NextActivitiesResponse nextActivities(Long userId, Long userHobbyId) {
-    requireOnboardedUser(userId);
+    requireActiveUser(userId);
     var tree =
         trees
             .findOwnedByIdWithHobby(userHobbyId, userId)
@@ -196,14 +196,20 @@ public class NextActivityRecommendationService {
     return parsed == null ? List.of() : List.of(parsed);
   }
 
-  // Matches UserHobbyService's roadmap()/detail() convention for this read path: an invalid or
-  // not-yet-onboarded session is rejected before any tree lookup, same as sibling GET endpoints.
-  private void requireOnboardedUser(Long userId) {
+  // Enforce the active-member contract even outside the shared JWT filter, before reading any
+  // tree/history or calling the AI. Keep the same status-to-error mapping as SavedActivityService.
+  private void requireActiveUser(Long userId) {
     if (userId == null) throw new AuthException(AuthErrorCode.ACCESS_TOKEN);
     var user =
         users.findById(userId).orElseThrow(() -> new AuthException(AuthErrorCode.ACCESS_TOKEN));
+    if (user.getAccountStatus() == AccountStatus.SUSPENDED)
+      throw new AuthException(AuthErrorCode.SUSPENDED);
+    if (user.getAccountStatus() == AccountStatus.WITHDRAWN)
+      throw new AuthException(AuthErrorCode.WITHDRAWN_ACCESS);
     if (user.getAccountStatus() == AccountStatus.PENDING_ONBOARDING)
       throw new AuthException(AuthErrorCode.ONBOARDING_INCOMPLETE);
+    if (user.getAccountStatus() != AccountStatus.ACTIVE)
+      throw new AuthException(AuthErrorCode.ACCESS_TOKEN);
   }
 
   private NextActivitiesResponse.Item toItem(CandidateItem c) {
