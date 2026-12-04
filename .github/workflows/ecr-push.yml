@@ -48,6 +48,7 @@ jobs:
       contents: read
       actions: read
       checks: read
+      pull-requests: read
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -218,6 +219,7 @@ jobs:
       contents: read
       actions: read
       checks: read
+      pull-requests: read
     outputs:
       digest: ${{ steps.receipt.outputs.digest }}
       revision: ${{ steps.receipt.outputs.revision }}

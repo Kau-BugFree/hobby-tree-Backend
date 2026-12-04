@@ -185,6 +185,16 @@ PR head와 두 번째 부모 SHA 일치, 해당 SHA의 Spotless/Docker/Flyway Gi
 develop 대상 PR에서 검증·병합한 다음 고정 릴리즈를 갱신한다. 아직 병합되지 않은 수정 head로
 main을 먼저 병합하면 provenance 검사가 실패한다.
 
+develop 출처는 `pulls?state=all&sort=created&direction=asc` 전체 목록을 페이지별로 조회해 확인한다.
+상태·base 필터를 서버에 적용하지 않아 조회 도중 다른 PR이 재개되거나 base가 변경되어도
+페이지에서 빠지지 않게 한다. 새 PR은 생성 시각 오름차순 목록 끝에 추가된다.
+GitHub의 [커밋 연결 PR API](https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit)는
+커밋이 기본 브랜치에 포함된 후 최초 반영 PR만 반환할 수 있어 develop 병합 증거 조회에 사용하지 않는다.
+동일 저장소·병합 상태·정확한 head/merge SHA를 만족하는 출처가 정확히 하나여야 한다.
+페이지 중복·조회 실패·최대 20페이지(페이지당 100개) 초과는 중단하며, 첫 일치만으로 조기 통과하지 않는다.
+현재 develop 조상 관계와 정확한 head CI 검사는 계속 필수다. 검증·게시 job에 PR 읽기 권한만 명시하며
+운영 승인·OIDC·AWS 쓰기 권한 경계는 변경하지 않는다.
+
 고정 브랜치에는 제외하기로 한 후속 develop 변경을 자동 merge/cherry-pick하지 않는다.
 main에서만 실행, 최신 main SHA, Environment 운영자 승인, OIDC 및 호스트 가드는 그대로 유지한다.
 고정 릴리즈 지원 자체는 AWS/운영 설정 변경이나 배포 승인이 아니다.
