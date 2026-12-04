@@ -52,11 +52,14 @@ jobs:
 
       - name: Tests and formatting
         run: |
-          sh ./gradlew --no-daemon --max-workers=2 test spotlessCheck bootJar
+          sh ./gradlew --no-daemon --max-workers=2 --stacktrace test spotlessCheck bootJar
           GOTOOLCHAIN=local go test -v scripts/tests/ssm_pattern_test.go
           sudo python3 -m unittest discover -s scripts/tests -v
           systemd-analyze verify deploy/hobbytree-backend.service
           systemd-analyze verify deploy/main-release/hobbytree-main-runtime.service deploy/main-release/hobbytree-main-runtime.timer
+
+      - name: Spotless dependency collision and format rejection regression
+        run: python3 scripts/ci/verify-spotless-provisioning.py
 
       - name: Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
