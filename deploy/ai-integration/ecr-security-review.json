@@ -380,11 +380,12 @@
   },
   "roleReviews": {
     "api": {
-      "reviewedAt": "2026-12-03T13:44:24Z",
-      "expiresAt": "2026-12-04T15:00:00Z",
+      "reviewedAt": "2026-12-04T16:26:00Z",
+      "expiresAt": "2026-12-05T15:00:00Z",
       "scope": "API and active collection worker; unchanged DB review retains its original expiration; not deployment approval",
-      "sourceRevision": "cb21fa89d8d325cfb5176a8e142fda5d6b34eb87",
-      "evidence": "ITEM-ECR-417-REVIEW.md"
+      "sourceRevision": "9906ade78c5740f658d2333ef3d773c3d6d2675c",
+      "manifestDigest": "sha256:e3a30b936a2da950e2bc2b364f4c0f41aaccabf174bd04ba6413ab98602c4f3b",
+      "evidence": "ITEM-SECURITY-441-REVIEW.md"
     }
   }
 }

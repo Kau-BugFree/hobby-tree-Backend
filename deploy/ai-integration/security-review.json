@@ -136,11 +136,11 @@
   },
   "roleReviews": {
     "api": {
-      "reviewedOn": "2026-12-03",
-      "expiresOn": "2026-12-04",
+      "reviewedOn": "2026-12-04",
+      "expiresOn": "2026-12-05",
       "scope": "API and active collection worker; unchanged DB review retains its original expiration; not deployment approval",
-      "sourceRevision": "cb21fa89d8d325cfb5176a8e142fda5d6b34eb87",
-      "evidence": "WORKER-SECURITY-REVIEW.md"
+      "sourceRevision": "9906ade78c5740f658d2333ef3d773c3d6d2675c",
+      "evidence": "ITEM-SECURITY-441-REVIEW.md"
     }
   }
 }
