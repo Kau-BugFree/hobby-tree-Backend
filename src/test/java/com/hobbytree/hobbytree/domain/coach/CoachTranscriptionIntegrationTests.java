@@ -137,14 +137,14 @@ class CoachTranscriptionIntegrationTests extends IntegrationTestSupport {
 
   @Test
   void redisBudgetReturnsRetryAfterAndDoesNotConsumeChatBudget() throws Exception {
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 10; i++)
       expect(upload(token, "file", "audio/mp4", new byte[] {1}), 200, "COACH200_4");
     var blocked = upload(token, "file", "audio/mp4", new byte[] {1});
     expect(blocked, 429, "COMMON429_1");
     assertThat(Long.parseLong(blocked.headers().firstValue("Retry-After").orElse("0")))
         .isBetween(1L, 60L);
     assertThat(redis.hasKey("auth:ratelimit:coach-chat:" + userId)).isFalse();
-    verify(ai, times(3)).transcribe(any(), any());
+    verify(ai, times(10)).transcribe(any(), any());
   }
 
   @Test

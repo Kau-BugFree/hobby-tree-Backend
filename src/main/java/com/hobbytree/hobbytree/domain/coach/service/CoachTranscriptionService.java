@@ -26,6 +26,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class CoachTranscriptionService {
   public static final int MAX_AUDIO_BYTES = 7 * 1024 * 1024;
+  private static final int REQUESTS_PER_MINUTE = 10;
   private final UserRepository users;
   private final CoachTranscriptionClient ai;
   private final RateLimiter rateLimiter;
@@ -42,7 +43,7 @@ public class CoachTranscriptionService {
     if (file == null || file.isEmpty())
       throw new ProjectException(CoachErrorCode.STT_INVALID_AUDIO);
     if (file.getSize() > MAX_AUDIO_BYTES) throw new ProjectException(CoachErrorCode.STT_TOO_LARGE);
-    rateLimiter.require("coach-stt", userId, 3, Duration.ofMinutes(1));
+    rateLimiter.require("coach-stt", userId, REQUESTS_PER_MINUTE, Duration.ofMinutes(1));
     if (!inFlight.add(userId)) throw new RateLimitExceededException(1);
     boolean acquired = slots.tryAcquire();
     try {
