@@ -3,7 +3,7 @@ plugins {
     id 'org.springframework.boot' version '4.1.1'
     id 'io.spring.dependency-management' version '1.1.7'
 
-    id 'com.diffplug.spotless' version '8.0.0'
+    id 'com.diffplug.spotless' version '8.5.1'
 }
 
 group = 'com.hobbytree'
@@ -68,7 +68,8 @@ tasks.named('test') {
 
 spotless {
     java {
-        googleJavaFormat()
+        // Keep the existing Java format while upgrading dependency provisioning.
+        googleJavaFormat('1.28.0')
 
         removeUnusedImports()
         trimTrailingWhitespace()

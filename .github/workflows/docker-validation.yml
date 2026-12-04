@@ -58,6 +58,9 @@ jobs:
           systemd-analyze verify deploy/hobbytree-backend.service
           systemd-analyze verify deploy/main-release/hobbytree-main-runtime.service deploy/main-release/hobbytree-main-runtime.timer
 
+      - name: Spotless dependency collision and format rejection regression
+        run: python3 scripts/ci/verify-spotless-provisioning.py
+
       - name: Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
