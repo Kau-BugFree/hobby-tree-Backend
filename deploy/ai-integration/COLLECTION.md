@@ -16,7 +16,7 @@ Issue #339. 구현/staging 전용이다. 이 문서의 명령은 설치·기동�
 
 worker는 collection profile이고 sync는 sync profile이다. API와 worker의 플래그를 같은 값으로 일괄 변경하지 않는다.
 true는 공급자 저장/재사용/보관 기간의 허용 증빙이 아니다. 현재 구현 기본 보관 86400초도 허가를 입증하지 않는다.
-원본 AI revision 0920a3a의 worker는 Asia/Seoul 03:00 이상~05:00 미만을 요청 전에 확인한다.
+원본 AI revision 9906ade의 worker는 Asia/Seoul 03:00 이상~05:00 미만을 요청 전에 확인한다.
 이 PR은 그 코드·시간대·상품 수집 정책·기존 운영 worker를 변경하지 않는다.
 
 ## worker 전용 egress와 속도 제한
@@ -34,9 +34,9 @@ Compose가 추가하는 빈 ipam 필드는 허용하고, 임의 IPAM·외부 네
 이 Docker network는 worker outbound 연결을 위한 것으로 공급자 도메인만 허용하는 방화벽이 아니다.
 Secret 역할·구매 URL host 검증·03~05시 창 등 기존 AI 검증을 대체하지 않는다.
 
-worker 환경변수 `ADPICK_RATE_LIMIT_PER_MINUTE`는 문자열 `6`으로 고정한다. 누락·다른 값과
+worker 환경변수 `ADPICK_RATE_LIMIT_PER_MINUTE`는 문자열 `10`으로 고정한다. 누락·다른 값과
 API/sync/DB에 이 변수를 넣는 구성은 거절한다. API 이미지 교체 계약에도 worker 네트워크·rate 값이
-포함되어 변경을 drift로 검출한다. 현재 source는 worker 이미지 자체를 교체하거나 limiter 코드를 변경하지 않는다.
+포함되어 변경을 drift로 검출한다. 이번 변경은 새 worker 이미지와 limiter의 분당 10회 계약을 준비한다. 실제 적용은 별도 배포에서 검증한다.
 
 기존 B0 source/원본 사본/실패 기록은 보존한다. 이번 코드 병합만으로 패키지를 재전송하거나
 설치·서비스 재시작·B0/B/C 시험·상품/유료 호출을 하지 않는다. 병합 후 새 source로 패키지를 다시 고정하고
@@ -104,6 +104,10 @@ env·원본 YAML·systemd 후보는 원문 hash로 보호한다. systemd의 보�
 runtimeContract/dataContract는 null로 남는다. 실제 재생성 후 적합한 런타임과 데이터 호환성을 검증한 뒤
 승인된 설치 절차에서만 확정해야 한다. 임의 hash로 채워 활성화하지 않는다. enabled=false 유지.
 이 도구는 기존 코치·추천 정책을 합치거나 덮어쓰지 않는다. host policy 병합과 관련 hash 갱신도 운영 변경 범위다.
+
+준비물 코드 교체 전에는 [데이터 호환성 계약](DATA-CONTRACT.md)의 고정 이미지 대조·합성 상태 왕복을
+수행하고, `data_contract.verify_policy`로 null/미확정 계약을 **이미지 pull·백업·서비스 중지 전에**
+차단한다. `candidate_policy`는 호환성 검증을 통과한 값의 메모리 내 제안만 생성하며 운영 정책을 쓰지 않는다.
 
 collection 정책 후보는 `configProfiles:["*"]`로 모든 service 정의를 렌더링하도록 명시한다.
 새 runner의 `render_config()`는 이 opt-in이 있는 item-api 정책에서만 전체 profile로 config를 읽고

@@ -53,6 +53,21 @@ class SecurityGate(unittest.TestCase):
         self.report['Results'].pop()
         with self.assertRaises(ValueError): self.check()
 
+    def test_role_window_is_independent_and_fail_closed(self):
+        self.baseline['roleReviews'] = {'api': dict(reviewedOn='2026-12-03', expiresOn='2026-12-04')}
+        with self.assertRaisesRegex(ValueError, 'REVIEW_EXPIRED_OR_FUTURE'): self.check()
+        self.assertEqual(validate(self.report, self.baseline, 'api', self.digest, date(2026,12,3)),
+                         {'HIGH': 1, 'CRITICAL': 0})
+        with self.assertRaisesRegex(ValueError, 'REVIEW_EXPIRED_OR_FUTURE'):
+            validate(self.report, self.baseline, 'api', self.digest, date(2026,12,5))
+        # DB keeps its original window even when API is renewed.
+        self.baseline['expiresOn'] = '2026-12-02'
+        with self.assertRaisesRegex(ValueError, 'REVIEW_EXPIRED_OR_FUTURE'):
+            validate(self.report, self.baseline, 'db', self.digest, date(2026,12,3))
+        self.baseline['roleReviews']['api'] = {}
+        with self.assertRaises(KeyError):
+            validate(self.report, self.baseline, 'api', self.digest, date(2026,12,3))
+
 
 if __name__ == '__main__':
     unittest.main()

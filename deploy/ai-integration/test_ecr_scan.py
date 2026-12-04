@@ -1,4 +1,5 @@
 import copy
+from datetime import timedelta
 import json
 from pathlib import Path
 import subprocess
@@ -6,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from check_ecr_scan import timestamp, validate
+from check_ecr_scan import timestamp, scan_timestamp, validate
 
 ROOT = Path(__file__).resolve().parent
 
@@ -15,6 +16,8 @@ class EcrReceiptGate(unittest.TestCase):
     def setUp(self):
         self.report = json.loads((ROOT / 'fixtures/ecr-basic-reviewed.json').read_text(encoding='utf8'))
         self.baseline = json.loads((ROOT / 'ecr-security-review.json').read_text(encoding='utf8'))
+        # These fixtures retain the original November review/scan timestamps.
+        self.baseline.pop('roleReviews', None)
         self.baseline['repositories'] = {'api': 'synthetic/items', 'db': 'synthetic/catalog'}
         self.now = timestamp('2026-11-26T18:10:00Z')
         self.expected = dict(registry='123456789012', repository='synthetic/items',
@@ -23,11 +26,87 @@ class EcrReceiptGate(unittest.TestCase):
     def check(self):
         return validate(self.report, self.baseline, now=self.now, **self.expected)
 
+    def test_numeric_wire_timestamps_match_iso_without_renewing_review(self):
+        self.use_active_worker()
+        expected = self.check()
+        for key in ('imageScanCompletedAt', 'vulnerabilitySourceUpdatedAt'):
+            self.report['imageScanFindings'][key] = timestamp(self.report['imageScanFindings'][key]).timestamp()
+        self.assertEqual(self.check(), expected)
+        self.baseline['roleReviews']['api']['expiresAt'] = self.now.timestamp()
+        with self.assertRaisesRegex(ValueError, 'TIMESTAMP_REQUIRED'): self.check()
+
+    def test_numeric_fraction_boundaries_and_invalid_values(self):
+        self.use_active_worker()
+        original = copy.deepcopy(self.report)
+        for key in ('imageScanCompletedAt', 'vulnerabilitySourceUpdatedAt'):
+            for seconds in (0, 86400):
+                self.report = copy.deepcopy(original)
+                self.report['imageScanFindings'][key] = (self.now - timedelta(seconds=seconds)).timestamp()
+                self.check()
+            for seconds in (-0.001, 86400.001):
+                self.report = copy.deepcopy(original)
+                self.report['imageScanFindings'][key] = (self.now - timedelta(seconds=seconds)).timestamp()
+                with self.assertRaisesRegex(ValueError, 'STALE_OR_FUTURE'): self.check()
+        for value in (True, False, None, [], {}, float('nan'), float('inf'), -float('inf'), 10**1000, 10**20, '1796309117'):
+            with self.subTest(value=str(value)[:20]), self.assertRaises(ValueError): scan_timestamp(value)
+        self.assertEqual(scan_timestamp(1796309117.125), timestamp('2026-12-03T14:45:17.125Z'))
+
+    def use_active_worker(self):
+        self.report = json.loads((ROOT / 'fixtures/ecr-basic-worker-20261203.json').read_text(encoding='utf8'))
+        self.baseline = json.loads((ROOT / 'ecr-security-review.json').read_text(encoding='utf8'))
+        self.baseline['repositories'] = {'api': 'synthetic/items', 'db': 'synthetic/catalog'}
+        self.now = timestamp('2026-12-03T15:00:00Z')
+
+    def test_active_worker_all_eight_and_each_new_tuple_required(self):
+        self.use_active_worker()
+        self.assertEqual(self.check(), {'HIGH': 5, 'MEDIUM': 2, 'UNDEFINED': 1})
+        required={'CVE-2026-'+n for n in ('3184','76642','78408','78409','78410','120666')}
+        rows=copy.deepcopy(self.baseline['images']['api'])
+        self.assertEqual(len([f for f in self.report['imageScanFindings']['findings']
+                              if f['name'] in required]),6)
+        for cve in sorted(required):
+            self.baseline['images']['api']=[r for r in rows if r[0]!=cve]
+            with self.subTest(cve=cve),self.assertRaisesRegex(ValueError,'UNREVIEWED_FINDING:'+cve):
+                self.check()
+
+    def test_active_worker_new_fix_version_severity_and_expiry_block(self):
+        self.use_active_worker()
+        original=copy.deepcopy(self.report)
+        for attribute in (dict(key='package_version',value='2.42.4-1'),
+                          dict(key='fixed_version',value='2.42-1')):
+            self.report=copy.deepcopy(original)
+            attrs=self.report['imageScanFindings']['findings'][0]['attributes']
+            attrs[:]=[a for a in attrs if a['key']!=attribute['key']]
+            attrs.append(attribute)
+            with self.subTest(attribute=attribute),self.assertRaises(ValueError):self.check()
+        self.report=copy.deepcopy(original)
+        self.report['imageScanFindings']['findings'][0]['severity']='HIGH'
+        with self.assertRaisesRegex(ValueError,'UNREVIEWED_FINDING'):self.check()
+        self.report=original
+        self.now=timestamp('2026-12-04T15:00:00Z')
+        with self.assertRaisesRegex(ValueError,'REVIEW_EXPIRED'):self.check()
+
     def test_all_fifteen_and_resolved(self):
         self.assertEqual(self.check(), {'HIGH': 9, 'MEDIUM': 5, 'UNDEFINED': 1})
         self.report['imageScanFindings']['findings'] = []
         self.report['imageScanFindings']['findingSeverityCounts'] = {}
         self.assertEqual(self.check(), {})
+
+    def test_api_renewal_does_not_renew_db_or_accept_old_scan(self):
+        self.baseline['roleReviews'] = {
+            'api': dict(reviewedAt='2026-12-03T13:44:24Z', expiresAt='2026-12-04T15:00:00Z')}
+        self.now = timestamp('2026-12-03T14:00:00Z')
+        with self.assertRaisesRegex(ValueError, 'STALE'): self.check()
+        for key in ('imageScanCompletedAt', 'vulnerabilitySourceUpdatedAt'):
+            self.report['imageScanFindings'][key] = '2026-12-03T13:50:00Z'
+        self.assertEqual(self.check(), {'HIGH': 9, 'MEDIUM': 5, 'UNDEFINED': 1})
+        self.now = timestamp('2026-12-04T15:00:00Z')
+        with self.assertRaisesRegex(ValueError, 'REVIEW_EXPIRED'): self.check()
+        self.use_db()
+        self.now = timestamp('2026-12-03T14:00:00Z')
+        for key in ('imageScanCompletedAt', 'vulnerabilitySourceUpdatedAt'):
+            self.report['imageScanFindings'][key] = '2026-12-03T13:50:00Z'
+        with self.assertRaisesRegex(ValueError, 'REVIEW_EXPIRED'): self.check()
 
     def test_sasl_requires_exact_review(self):
         finding = dict(name='CVE-2026-107161', severity='HIGH', attributes=[

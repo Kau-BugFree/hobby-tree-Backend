@@ -23,7 +23,7 @@ def fixture(root):
     api=copy.deepcopy(common);api.update(command=['api'],restart='unless-stopped',networks={'catalog':None,'ingress':None},ports=[dict(host_ip=env['AI_PRIVATE_IP'],published='8001',target=8001)])
     api['environment']['ADPICK_STORAGE_APPROVED']='true'
     worker=copy.deepcopy(common);worker.update(command=['worker'],profiles=['collection'],restart='unless-stopped',networks={'catalog':None,'provider-egress':None},volumes=[dict(type='bind',source=state,target='/var/lib/item-provider-state',bind={'create_host_path':False})])
-    worker['environment'].update(ADPICK_STORAGE_APPROVED='true',ADPICK_FILTERING_APPROVED='true',ADPICK_RATE_LIMIT_PER_MINUTE='6',STATE_DB_PATH='/var/lib/item-provider-state/provider-state.sqlite3')
+    worker['environment'].update(ADPICK_STORAGE_APPROVED='true',ADPICK_FILTERING_APPROVED='true',ADPICK_RATE_LIMIT_PER_MINUTE='10',STATE_DB_PATH='/var/lib/item-provider-state/provider-state.sqlite3')
     worker['secrets'].append('adpick_api_key')
     sync=copy.deepcopy(common);sync.update(command=['sync','--help'],profiles=['sync'],restart='no',volumes=[dict(type='bind',source=env['ITEM_EXPORT_DIR'],target='/exports',read_only=True,bind={})])
     db=dict(image=env['ITEM_DB_IMAGE'],pull_policy='never',networks={'catalog':None},mem_limit='536870912',memswap_limit='536870912',
@@ -45,6 +45,14 @@ class CollectionTests(unittest.TestCase):
 
     def stage(self,output=None):
         return c.stage(self.config,self.text,self.state,'/opt/item-reviewed',output or self.root/'staged')
+
+    def test_namespace_overrides_require_new_review(self):
+        for name in self.config['services']:
+            for key in ('pid', 'ipc', 'userns_mode', 'cgroup', 'uts'):
+                config=copy.deepcopy(self.config)
+                config['services'][name][key]='host'
+                with self.subTest(service=name,key=key),self.assertRaises(AssertionError):
+                    verify(config,collection=True,provider_state_dir=self.state)
 
     def test_disabled_default_remains_closed_and_collection_explicit(self):
         with self.assertRaises(AssertionError):verify(self.config)
@@ -116,14 +124,14 @@ class CollectionTests(unittest.TestCase):
             with self.subTest(value=value),self.assertRaises(AssertionError):
                 verify(config,collection=True,provider_state_dir=self.state)
 
-    def test_rate_limit_is_exact_six_and_worker_only(self):
-        for value in ('','0','5','7','06','6.0',6,True,None):
+    def test_rate_limit_is_exact_ten_and_worker_only(self):
+        for value in ('','0','6','9','11','010','10.0',10,True,None):
             config=copy.deepcopy(self.config)
             if value is None:config['services']['item-worker']['environment'].pop('ADPICK_RATE_LIMIT_PER_MINUTE')
             else:config['services']['item-worker']['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=value
             with self.subTest(value=value),self.assertRaises((AssertionError,KeyError)):verify(config,collection=True,provider_state_dir=self.state)
         for name in ('item-api','item-sync','catalog-db'):
-            config=copy.deepcopy(self.config);config['services'][name]['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']='6'
+            config=copy.deepcopy(self.config);config['services'][name]['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']='10'
             with self.subTest(name=name),self.assertRaises(AssertionError):verify(config,collection=True,provider_state_dir=self.state)
 
     def test_other_networks_cannot_alias_egress_or_become_external(self):
@@ -136,7 +144,7 @@ class CollectionTests(unittest.TestCase):
         old=c.contracts.compose_contract(self.config,'item-api')
         for kind in ('rate','network'):
             changed=copy.deepcopy(self.config)
-            if kind=='rate':changed['services']['item-worker']['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']='7'
+            if kind=='rate':changed['services']['item-worker']['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']='11'
             else:changed['services']['item-worker']['networks'].pop('provider-egress')
             with self.subTest(kind=kind):self.assertNotEqual(c.contracts.compose_contract(changed,'item-api'),old)
 

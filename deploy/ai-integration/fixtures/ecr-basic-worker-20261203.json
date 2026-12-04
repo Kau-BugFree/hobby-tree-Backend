@@ -1,0 +1,134 @@
+{
+  "imageScanFindings": {
+    "findings": [
+      {
+        "name": "CVE-2026-3184",
+        "severity": "MEDIUM",
+        "attributes": [
+          {
+            "key": "package_version",
+            "value": "2.41.5-0+deb13u1"
+          },
+          {
+            "key": "package_name",
+            "value": "util-linux"
+          }
+        ]
+      },
+      {
+        "name": "CVE-2026-78410",
+        "severity": "HIGH",
+        "attributes": [
+          {
+            "key": "package_version",
+            "value": "2.41.5-0+deb13u1"
+          },
+          {
+            "key": "package_name",
+            "value": "util-linux"
+          }
+        ]
+      },
+      {
+        "name": "CVE-2026-78408",
+        "severity": "HIGH",
+        "attributes": [
+          {
+            "key": "package_version",
+            "value": "2.41.5-0+deb13u1"
+          },
+          {
+            "key": "package_name",
+            "value": "util-linux"
+          }
+        ]
+      },
+      {
+        "name": "CVE-2026-76642",
+        "severity": "HIGH",
+        "attributes": [
+          {
+            "key": "package_version",
+            "value": "2.41.5-0+deb13u1"
+          },
+          {
+            "key": "package_name",
+            "value": "util-linux"
+          }
+        ]
+      },
+      {
+        "name": "CVE-2026-91094",
+        "severity": "MEDIUM",
+        "attributes": [
+          {
+            "key": "package_version",
+            "value": "1.22.22"
+          },
+          {
+            "key": "package_name",
+            "value": "dpkg"
+          }
+        ]
+      },
+      {
+        "name": "CVE-2026-120666",
+        "severity": "UNDEFINED",
+        "attributes": [
+          {
+            "key": "package_version",
+            "value": "3.5.9-1~deb13u1"
+          },
+          {
+            "key": "package_name",
+            "value": "openssl"
+          }
+        ]
+      },
+      {
+        "name": "CVE-2026-107161",
+        "severity": "HIGH",
+        "attributes": [
+          {
+            "key": "package_version",
+            "value": "2.1.28+dfsg1-9"
+          },
+          {
+            "key": "package_name",
+            "value": "cyrus-sasl2"
+          }
+        ]
+      },
+      {
+        "name": "CVE-2026-78409",
+        "severity": "HIGH",
+        "attributes": [
+          {
+            "key": "package_version",
+            "value": "2.41.5-0+deb13u1"
+          },
+          {
+            "key": "package_name",
+            "value": "util-linux"
+          }
+        ]
+      }
+    ],
+    "imageScanCompletedAt": "2026-12-03T14:45:17Z",
+    "vulnerabilitySourceUpdatedAt": "2026-12-03T14:45:17Z",
+    "findingSeverityCounts": {
+      "HIGH": 5,
+      "MEDIUM": 2,
+      "UNDEFINED": 1
+    }
+  },
+  "registryId": "123456789012",
+  "repositoryName": "synthetic/items",
+  "imageId": {
+    "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "imageScanStatus": {
+    "status": "COMPLETE",
+    "description": "The scan was completed successfully."
+  }
+}

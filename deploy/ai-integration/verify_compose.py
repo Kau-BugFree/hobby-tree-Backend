@@ -34,6 +34,8 @@ def verify(config, *, collection=False, provider_state_dir=None):
         assert egress.get('driver','bridge')=='bridge'
         assert not egress.get('internal',False) and not egress.get('external',False)
     for name, service in services.items():
+        # Namespace sharing invalidates the util-linux local-privilege review.
+        assert not any(service.get(key) for key in ('pid', 'ipc', 'userns_mode', 'cgroup', 'uts'))
         assert re.fullmatch(r'[a-z0-9./_-]+@sha256:[0-9a-f]{64}', service['image'])
         assert service['pull_policy'] == 'never'
         assert int(service['mem_limit']) == int(service['memswap_limit'])
@@ -63,7 +65,7 @@ def verify(config, *, collection=False, provider_state_dir=None):
     worker = services['item-worker']
     if collection:
         assert services['item-api']['restart'] == 'unless-stopped'
-        assert worker['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=='6'
+        assert worker['environment']['ADPICK_RATE_LIMIT_PER_MINUTE']=='10'
         assert worker['networks']['provider-egress'] in (None,{})
         assert isinstance(provider_state_dir, str)
         path = PurePosixPath(provider_state_dir)
