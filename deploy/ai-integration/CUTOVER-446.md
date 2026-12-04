@@ -24,7 +24,8 @@
 2. `cutover/preflight.py`가 package 무결성, 정책·Compose·컨테이너와 peer,
    ECR Basic scan, 실제 이미지 설정·소스 파일, 디스크 여유를 확인하고 후보만
    기록한다. 이 단계는 컨테이너를 교체하지 않는다.
-3. `cutover/install.py`는 02:00~05:00 KST에 실행을 거부한다. 보호 락 아래에서
+3. `cutover/install.py`는 01:30~05:00 KST에 실행을 거부해 02:00 수집 시작 전
+   설치와 실패 복구 시간을 확보한다. 보호 락 아래에서
    worker를 중지하고 활성 수집 lease가 없음을 확인한 뒤, PostgreSQL dump와
    provider-state SQLite 백업·지문을 보존한다. API와 worker만 함께 교체한다.
 4. 인증 거절 401과 저장된 상품 조회 200을 로컬로 확인한다. 공급자 요청이나

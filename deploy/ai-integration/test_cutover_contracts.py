@@ -1,4 +1,5 @@
 import copy
+from datetime import datetime
 from pathlib import Path
 import sys
 import unittest
@@ -6,7 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'ai-release'))
 from contracts import runtime_contract
-from cutover_contracts import candidate_collection, candidate_worker_runtime
+from cutover_contracts import candidate_collection, candidate_worker_runtime, require_cutover_window
 
 
 OLD = 'example.test/ai-items@sha256:' + 'a' * 64
@@ -14,6 +15,19 @@ NEW = 'example.test/ai-items@sha256:' + 'b' * 64
 
 
 class CutoverContractTests(unittest.TestCase):
+    def test_collection_window_reserves_install_and_recovery(self):
+        for hour, minute, allowed in ((1, 29, True), (1, 30, False),
+                                      (1, 59, False), (2, 0, False),
+                                      (4, 59, False), (5, 0, True)):
+            now = datetime(2026, 12, 5, hour, minute)
+            with self.subTest(hour=hour, minute=minute):
+                if allowed:
+                    self.assertIsNone(require_cutover_window(now))
+                else:
+                    with self.assertRaisesRegex(ValueError,
+                                                'COLLECTION_OR_APPROACHING_WINDOW'):
+                        require_cutover_window(now)
+
     def setUp(self):
         self.config = {'services': {
             'item-api': {'image': OLD, 'environment': {'MODE': 'api'}},

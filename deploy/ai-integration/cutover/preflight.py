@@ -9,7 +9,7 @@ from runner import exclusive,DockerHost
 from data_contract import candidate_policy_transition,verify_policy,review,verify_observation
 from check_data_contract import observe
 from install_safety import AttemptEvidence
-from cutover_contracts import candidate_collection,candidate_worker_runtime
+from cutover_contracts import candidate_collection,candidate_worker_runtime,require_cutover_window
 from package import verify_package
 
 ROOT=Path(__file__).resolve().parent
@@ -29,7 +29,7 @@ def dump(path,obj):
 def digest(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 def window():
  now=datetime.now(ZoneInfo('Asia/Seoul'))
- require(not (2<=now.hour<5),'COLLECTION_OR_APPROACHING_WINDOW')
+ require_cutover_window(now)
 def inspect(role):
  return json.loads(run(['docker','inspect','hobbytree-items-'+role+'-1']))[0]
 def base(p):

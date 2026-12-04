@@ -5,6 +5,12 @@ from verify_compose import verify
 from contracts import runtime_contract
 
 
+def require_cutover_window(now):
+    """Reserve 30 minutes for the 20-minute install cap plus image recovery."""
+    if (now.hour == 1 and now.minute >= 30) or 2 <= now.hour < 5:
+        raise ValueError('COLLECTION_OR_APPROACHING_WINDOW')
+
+
 def candidate_collection(config, previous_image, candidate_image, state_dir):
     """Change only both API/worker images and the worker quota setting."""
     services = config['services']
