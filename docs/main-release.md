@@ -185,7 +185,9 @@ PR head와 두 번째 부모 SHA 일치, 해당 SHA의 Spotless/Docker/Flyway Gi
 develop 대상 PR에서 검증·병합한 다음 고정 릴리즈를 갱신한다. 아직 병합되지 않은 수정 head로
 main을 먼저 병합하면 provenance 검사가 실패한다.
 
-develop 출처는 `pulls?state=closed&base=develop`을 페이지별로 조회해 확인한다.
+develop 출처는 `pulls?state=all&sort=created&direction=asc` 전체 목록을 페이지별로 조회해 확인한다.
+상태·base 필터를 서버에 적용하지 않아 조회 도중 다른 PR이 재개되거나 base가 변경되어도
+페이지에서 빠지지 않게 한다. 새 PR은 생성 시각 오름차순 목록 끝에 추가된다.
 GitHub의 [커밋 연결 PR API](https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit)는
 커밋이 기본 브랜치에 포함된 후 최초 반영 PR만 반환할 수 있어 develop 병합 증거 조회에 사용하지 않는다.
 동일 저장소·병합 상태·정확한 head/merge SHA를 만족하는 출처가 정확히 하나여야 한다.

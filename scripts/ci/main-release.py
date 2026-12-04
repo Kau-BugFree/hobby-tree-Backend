@@ -65,12 +65,12 @@ def failure_diagnostic(error):
 
 
 def merged_develop_sources(head):
-    """Enumerate closed PRs: commit associations omit develop PRs after main merges."""
+    """Enumerate all PRs in creation order; state/base filtering would shift page membership."""
     matched = []
     seen = set()
     for page in range(1, 21):
         prs = RELEASE.PUBLISH.api_json(
-            'pulls?state=closed&base=develop&sort=created&direction=desc&per_page=100&page=' + str(page),
+            'pulls?state=all&sort=created&direction=asc&per_page=100&page=' + str(page),
             RELEASE.TARGET)
         require(isinstance(prs, list) and len(prs) <= 100, 'Invalid develop PR page.')
         for pr in prs:

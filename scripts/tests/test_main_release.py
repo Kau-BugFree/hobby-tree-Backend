@@ -402,7 +402,7 @@ class MainReleaseTests(unittest.TestCase):
                 responses[2][0]['head']['sha'] = 'd'*40
             with self.subTest(merge_source=merge_source), patch.object(C.RELEASE.PUBLISH, 'api_json', side_effect=responses) as api:
                 self.assertEqual(C.provenance('a'*40), 'b'*40)
-                self.assertTrue(api.call_args_list[2].args[0].startswith('pulls?state=closed&base=develop&'))
+                self.assertTrue(api.call_args_list[2].args[0].startswith('pulls?state=all&sort=created&direction=asc&'))
                 self.assertEqual(api.call_args_list[3].args[0], 'compare/' + 'b'*40 + '...develop')
 
     def test_default_branch_commit_endpoint_omits_develop_but_closed_pr_listing_passes(self):
@@ -413,7 +413,7 @@ class MainReleaseTests(unittest.TestCase):
             return {
                 'commits/' + 'a'*40: responses[0],
                 'commits/' + 'a'*40 + '/pulls?per_page=100': responses[1],
-                'pulls?state=closed&base=develop&sort=created&direction=desc&per_page=100&page=1': responses[2],
+                'pulls?state=all&sort=created&direction=asc&per_page=100&page=1': responses[2],
                 'compare/' + 'b'*40 + '...develop': responses[3],
                 'commits/' + 'b'*40 + '/check-runs?filter=latest&per_page=100': responses[4],
             }[path]
@@ -439,6 +439,25 @@ class MainReleaseTests(unittest.TestCase):
         for pages in cases:
             with self.subTest(pages=len(pages)), patch.object(C.RELEASE.PUBLISH, 'api_json', side_effect=pages), self.assertRaises(Exception):
                 C.merged_develop_sources('b'*40)
+
+    def test_reopened_pr_cannot_remove_page_member_and_hide_second_source(self):
+        source = self.frozen_responses()[2][0]
+        first = [{'number': i, 'state': 'closed', 'merged_at': None} for i in range(1, 100)]
+        first.append(source)
+        second = {**source, 'number': 430}
+        def api(path, target):
+            # A closed/base-filtered list would drop this reopened/retargeted PR,
+            # shifting second onto page 1 between reads. All-state creation order
+            # retains that member and returns the second source on page 2.
+            self.assertIn('state=all&sort=created&direction=asc', path)
+            self.assertNotIn('base=', path)
+            if path.endswith('page=1'):
+                return copy.deepcopy(first)
+            self.assertTrue(path.endswith('page=2'))
+            first[0].update(state='open', base={'ref': 'main'})
+            return [second]
+        with patch.object(C.RELEASE.PUBLISH, 'api_json', side_effect=api):
+            self.assertEqual(len(C.merged_develop_sources('b'*40)), 2)
 
     def test_frozen_unmerged_foreign_extra_commit_and_wrong_source_refuse(self):
         changes = [lambda r: r[2][0].update(merged_at=None),
