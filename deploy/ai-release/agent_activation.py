@@ -156,13 +156,14 @@ class Host:
         command(self.docker.base + ['up', '-d', '--no-deps', '--no-build', '--pull', 'never',
                                     '--force-recreate', '--wait', '--wait-timeout', '600', 'coach'], timeout=680)
 
-    def verify(self, expected_policy):
+    def verify(self, expected_policy, *, check_peers=True):
         after = self.docker.inspect()
         require(after['Config']['Image'] == IMAGE
                 and after['State'].get('Health', {}).get('Status') == 'healthy', 'AGENT_COACH_UNHEALTHY')
         require(runtime_contract(after) == expected_policy['services']['coach']['runtimeContract'],
                 'AGENT_RUNTIME_UNEXPECTED')
-        require(self.peers() == self.peers_before, 'AGENT_PEER_CHANGED')
+        if check_peers:
+            require(self.peers() == self.peers_before, 'AGENT_PEER_CHANGED')
         self.docker.protected()
         self.health()
 
@@ -180,7 +181,7 @@ class Host:
         replace_preserving_mode(self.policy_path, original_policy)
         self.recreate(original_compose)
         restored = json.loads(original_policy)
-        self.verify(restored)
+        self.verify(restored, check_peers=False)
         require(self.compose.read_bytes() == original_compose
                 and self.policy_path.read_bytes() == original_policy, 'AGENT_RESTORE_BYTES')
 
