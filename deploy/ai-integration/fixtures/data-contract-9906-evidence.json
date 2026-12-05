@@ -1,7 +1,7 @@
 {
   "contract": {
     "version": 1,
-    "reviewSha256": "a19fae37ad3752de187204bf7a2412acdf8c92a158b73c8529f4647d7645b51b",
+    "reviewSha256": "279df4cac59870f314d99b23abb6fcd283619b3aab98065ad3e53a9e0bc6e97e",
     "reviewDocumentSha256": "9958becc4a25145443839e2c34dcefc30583059f91a7a4bf2a515e987bfaa3fc",
     "previousImage": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-items@sha256:4547e2106173aa7f8db2798358df517e58fefb78a450eefc9a6b3df63e1e23cb",
     "candidateImage": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-items@sha256:3701c88f01ef6613587c31a8206bf711f620a8ad746f472fe34270e965713ec3",
@@ -14,7 +14,7 @@
       "retention-unchanged-rate-limit-6-to-10-reviewed"
     ]
   },
-  "dataContract": "da3d4f4f2f4819afa2d1801ffa496ccfb4f0d836bb4fd377d731c2bcac32e54e",
+  "dataContract": "88b08b6733768e48fabcc5843c44eea95d8a56ae5fcaa18e30bb2a89a8a31bb9",
   "evidence": {
     "previous": {
       "imageId": "sha256:4547e2106173aa7f8db2798358df517e58fefb78a450eefc9a6b3df63e1e23cb",
