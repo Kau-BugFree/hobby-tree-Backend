@@ -24,6 +24,7 @@ python3 /opt/hobbytree-ai-release/agent_activation.py --id agent-20261205-01
 
 실패 시 원본 Compose·policy와 Agent 비활성 코치를 복원한다. 대화 SQLite·상품 DB·provider-state를 과거 백업으로 덮어쓰지 않는다. `recovery_required` 또는 중단 기록은 기존 journal을 보존하고 아래 별도 복구 명령으로 처리한다. 검증이 끝나기 전에는 ingress 차단을 임의로 지우지 않는다.
 복구 도중 한쪽 journal의 해소 표시만 저장됐다면 같은 복구 명령을 다시 실행해 실제 코치 상태를 확인한 뒤 나머지 표시를 완료한다.
+성공 기록만 남고 이미지 배포 배리어 해소가 완료되지 않았다면 복구 명령은 원본 설정과 코치로 되돌린다. 이 경우 Agent 활성화는 새 ID로 다시 시도한다.
 
 ```sh
 python3 /opt/hobbytree-ai-release/agent_activation.py --id agent-20261205-01 --recover

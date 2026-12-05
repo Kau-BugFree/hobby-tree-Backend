@@ -231,7 +231,7 @@ class AgentActivationFlow(unittest.TestCase):
             self.local_json(host.work / 'journal.json',
                             {'stage': 'completed', 'createdNs': 1, 'guardStarted': True})
             recover(host)
-            self.assertEqual(host.calls, ['guard-close', 'verify', 'guard-open'])
+            self.assertEqual(host.calls, ['guard-close', 'restore', 'guard-open'])
             self.assertTrue((host.work / 'recovered').exists())
 
     def test_completed_journal_with_original_files_finishes_container_restore(self):
@@ -246,8 +246,7 @@ class AgentActivationFlow(unittest.TestCase):
             (host.work / 'candidate-compose').write_bytes(b'new-compose')
             self.local_json(host.work / 'journal.json',
                             {'stage': 'completed', 'createdNs': 1, 'guardStarted': True})
-            with patch.object(host, 'verify', side_effect=ValueError('COACH_STOPPED')):
-                recover(host)
+            recover(host)
             self.assertEqual(host.calls, ['guard-close', 'restore', 'guard-open'])
             self.assertTrue((host.work / 'recovered').exists())
 
@@ -265,7 +264,7 @@ class AgentActivationFlow(unittest.TestCase):
             self.local_json(host.work / 'journal.json',
                             {'stage': 'completed', 'createdNs': 1, 'guardStarted': True})
             recover(host)
-            self.assertEqual(host.calls, ['verify', 'guard-open'])
+            self.assertEqual(host.calls, ['guard-close', 'restore', 'guard-open'])
 
     def test_completed_journal_with_partial_rollback_finishes_restore(self):
         with tempfile.TemporaryDirectory() as directory, \

@@ -251,31 +251,12 @@ def recover(host):
             require(json.loads(other.read_bytes())['createdNs'] < old['createdNs'],
                     'AGENT_RECOVERY_SUPERSEDED')
     already_recovered = (host.work / 'recovered').is_file()
-    if old['stage'] == 'completed':
-        candidate_policy = (host.work / 'candidate-policy').read_bytes()
-        candidate_compose = (host.work / 'candidate-compose').read_bytes()
-        installed = (host.policy_path.read_bytes(), host.compose.read_bytes())
-        if installed == (candidate_policy, candidate_compose):
-            host.verify(json.loads(candidate_policy), check_peers=False)
-            host.guard('open')
-        elif installed == (host.original_policy_raw, host.original_compose_raw):
-            # A failed final journal write may leave "completed" durable even
-            # while rollback has restored the files but not the container.
-            host.guard('close')
-            try:
-                host.verify(json.loads(host.original_policy_raw), check_peers=False)
-            except Exception:
-                host.restore()
-            host.guard('open')
-        else:
-            # The same failure can interrupt rollback between restoring policy
-            # and Compose. Each file must still match a preserved endpoint.
-            require(installed[0] in (candidate_policy, host.original_policy_raw)
-                    and installed[1] in (candidate_compose, host.original_compose_raw),
-                    'AGENT_COMPLETED_CONFIG_DRIFT')
-            host.guard('close')
-            host.restore()
-            host.guard('open')
+    if old['stage'] == 'completed' and not already_recovered:
+        # An unresolved barrier means completion was not durable across both
+        # journals. Roll back from candidate, original, or a partial restore.
+        host.guard('close')
+        host.restore()
+        host.guard('open')
     elif already_recovered or old['stage'] in ('rolled_back', 'rejected') or not old.get('guardStarted'):
         # No traffic guard or config mutation has begun.
         require(host.policy_path.read_bytes() == host.original_policy_raw,
