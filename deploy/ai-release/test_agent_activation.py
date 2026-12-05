@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from agent_activation import IMAGE, apply, expected_runtime, proposal, recover, unresolved_journals
+from agent_activation import (IMAGE, apply, expected_runtime, proposal, recover,
+                              require_pending_recovery, unresolved_journals)
 from contracts import compose_contract, runtime_contract
 from test_agent_config import baseline
 
@@ -283,6 +284,20 @@ class AgentActivationFlow(unittest.TestCase):
             self.assertEqual(host.calls, ['guard-close', 'restore', 'guard-open'])
             self.assertEqual(host.compose.read_bytes(), b'old-compose')
             self.assertTrue((host.work / 'recovered').exists())
+
+    def test_completed_activation_cannot_be_recovered_after_barrier_resolution(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            work = root / 'agent'
+            barrier = root / 'image-release'
+            work.mkdir()
+            barrier.mkdir()
+            self.local_json(work / 'journal.json', {'stage': 'completed'})
+            (barrier / 'recovered').write_bytes(b'true')
+            with self.assertRaisesRegex(ValueError, 'AGENT_COMPLETION_ALREADY_RESOLVED'):
+                require_pending_recovery(work, barrier)
+            (barrier / 'recovered').unlink()
+            require_pending_recovery(work, barrier)
 
 
 if __name__ == '__main__':

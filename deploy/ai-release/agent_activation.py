@@ -275,6 +275,12 @@ def recover(host):
         atomic(host.work / 'recovered', b'true')
 
 
+def require_pending_recovery(work, barrier):
+    record = json.loads((work / 'journal.json').read_bytes())
+    require(not (record['stage'] == 'completed' and (barrier / 'recovered').is_file()),
+            'AGENT_COMPLETION_ALREADY_RESOLVED')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--id', required=True)
@@ -298,6 +304,7 @@ def main():
                 require(not unresolved_journals(release_root, except_id=args.id)
                         and not unresolved_journals(agent_root, except_id=args.id),
                         'OTHER_RELEASE_UNRESOLVED')
+                require_pending_recovery(work, barrier)
                 recover(Host(work, recovery=True))
                 if barrier.exists():
                     atomic(barrier / 'recovered', b'true')
