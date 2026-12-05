@@ -260,9 +260,12 @@ def recover(host):
             host.guard('open')
         elif installed == (host.original_policy_raw, host.original_compose_raw):
             # A failed final journal write may leave "completed" durable even
-            # after automatic rollback restored the original coach.
+            # while rollback has restored the files but not the container.
             host.guard('close')
-            host.verify(json.loads(host.original_policy_raw), check_peers=False)
+            try:
+                host.verify(json.loads(host.original_policy_raw), check_peers=False)
+            except Exception:
+                host.restore()
             host.guard('open')
         else:
             # The same failure can interrupt rollback between restoring policy

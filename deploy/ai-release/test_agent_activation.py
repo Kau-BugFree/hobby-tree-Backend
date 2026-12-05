@@ -234,6 +234,23 @@ class AgentActivationFlow(unittest.TestCase):
             self.assertEqual(host.calls, ['guard-close', 'verify', 'guard-open'])
             self.assertTrue((host.work / 'recovered').exists())
 
+    def test_completed_journal_with_original_files_finishes_container_restore(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('agent_activation.write_json', side_effect=self.local_json), \
+                patch('agent_activation.atomic', side_effect=lambda path, raw:
+                      Path(path).write_bytes(raw)):
+            host = FakeHost(directory)
+            host.original_policy_raw = b'{}'
+            host.policy_path.write_bytes(b'{}')
+            (host.work / 'candidate-policy').write_bytes(b'{"enabled": true}')
+            (host.work / 'candidate-compose').write_bytes(b'new-compose')
+            self.local_json(host.work / 'journal.json',
+                            {'stage': 'completed', 'createdNs': 1, 'guardStarted': True})
+            with patch.object(host, 'verify', side_effect=ValueError('COACH_STOPPED')):
+                recover(host)
+            self.assertEqual(host.calls, ['guard-close', 'restore', 'guard-open'])
+            self.assertTrue((host.work / 'recovered').exists())
+
     def test_completed_journal_with_candidate_reopens_guard(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch('agent_activation.write_json', side_effect=self.local_json), \
