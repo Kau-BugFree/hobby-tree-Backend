@@ -1,0 +1,180 @@
+"""Offline Agent activation contracts and rollback tests; no Docker or provider calls."""
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from agent_activation import IMAGE, apply, expected_runtime, proposal, recover
+from contracts import compose_contract, runtime_contract
+from test_agent_config import baseline
+
+
+def before_container():
+    return {'Config': {'Image': IMAGE, 'Env': ['COACH_LLM_ENABLED=true', 'OTHER=same'],
+                       'User': '10001:10001', 'Entrypoint': ['python'], 'Cmd': ['app'],
+                       'WorkingDir': '/service', 'Healthcheck': {'Test': ['CMD', 'true']}},
+            'State': {'Running': True, 'Health': {'Status': 'healthy'}},
+            'Mounts': [{'Type': 'bind', 'Source': '/models', 'Destination': '/models', 'RW': False},
+                       {'Type': 'bind', 'Source': '/index', 'Destination': '/state/index', 'RW': False}],
+            'HostConfig': {'ReadonlyRootfs': True, 'Privileged': False, 'CapDrop': ['ALL'],
+                           'CapAdd': [], 'SecurityOpt': ['no-new-privileges:true'],
+                           'Memory': 5 * 1024**3, 'MemorySwap': 5 * 1024**3,
+                           'PortBindings': {}, 'NanoCpus': 0, 'PidsLimit': 256,
+                           'DeviceRequests': [], 'RestartPolicy': {'Name': 'unless-stopped'},
+                           'NetworkMode': 'bridge'},
+            'NetworkSettings': {'Networks': {'default': {}}}}
+
+
+def inputs():
+    old = baseline()
+    old['services']['coach']['image'] = IMAGE
+    old['services']['coach']['environment']['COACH_LLM_ENABLED'] = 'true'
+    before = before_container()
+    policy = {'enabled': True, 'services': {'coach': {'port': 8003,
+              'composeContract': compose_contract(old, 'coach'),
+              'runtimeContract': runtime_contract(before), 'image': IMAGE}},
+              'protectedFiles': {'/model': 'unchanged'}}
+    return policy, old, before
+
+
+class AgentActivationContract(unittest.TestCase):
+    def test_only_agent_env_and_two_policy_contracts_change(self):
+        policy, old, before = inputs()
+        old_copy, policy_copy = copy.deepcopy(old), copy.deepcopy(policy)
+        new, new_policy = proposal(policy, old, before)
+        self.assertEqual(old, old_copy)
+        self.assertEqual(policy, policy_copy)
+        self.assertEqual(new['services']['recommender'], old['services']['recommender'])
+        self.assertEqual(new['secrets'], old['secrets'])
+        self.assertEqual(new['services']['coach']['environment']['COACH_AGENT_ENABLED'], 'true')
+        self.assertEqual(new_policy['services']['coach']['runtimeContract'], expected_runtime(before))
+        self.assertEqual(new_policy['services']['coach']['composeContract'], compose_contract(new, 'coach'))
+        self.assertEqual(new_policy['protectedFiles'], policy['protectedFiles'])
+
+    def test_image_health_runtime_and_compose_drift_fail_closed(self):
+        for fault in ('image', 'health', 'runtime', 'compose', 'disabled'):
+            policy, old, before = inputs()
+            if fault == 'image': before['Config']['Image'] = IMAGE[:-1] + '0'
+            if fault == 'health': before['State']['Health']['Status'] = 'unhealthy'
+            if fault == 'runtime': before['Config']['Env'].append('DRIFT=yes')
+            if fault == 'compose': old['services']['coach']['environment']['KEEP'] = 'changed'
+            if fault == 'disabled': policy['enabled'] = False
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                proposal(policy, old, before)
+
+    def test_duplicate_env_name_rejected(self):
+        before = before_container()
+        before['Config']['Env'].append('OTHER=different')
+        with self.assertRaisesRegex(ValueError, 'DUPLICATE_RUNTIME_ENV_NAME'):
+            expected_runtime(before)
+
+
+class FakeHost:
+    def __init__(self, directory, fail_at=None):
+        self.work = Path(directory) / 'work'
+        self.work.mkdir()
+        self.policy_path = Path(directory) / 'policy'
+        self.compose = Path(directory) / 'compose'
+        self.original_policy_raw = b'old-policy'
+        self.original_compose_raw = b'old-compose'
+        self.policy_path.write_bytes(self.original_policy_raw)
+        self.compose.write_bytes(self.original_compose_raw)
+        self.fail_at = fail_at
+        self.calls = []
+        self.proposed = {'services': {'coach': {'image': IMAGE, 'environment':
+                         {'COACH_AGENT_ENABLED': 'true'}}}}
+        self.docker = type('FakeDocker', (), {'render_config': lambda _: self.proposed})()
+
+    def preflight(self):
+        self.calls.append('preflight')
+        if self.fail_at == 'preflight':
+            raise ValueError('PREFLIGHT_FAIL')
+        (self.work / 'candidate-compose').write_bytes(json.dumps(self.proposed).encode())
+        (self.work / 'candidate-policy').write_bytes(b'new-policy')
+        return {'services': {'coach': {'composeContract':
+                compose_contract(self.proposed, 'coach')}}}
+
+    def guard(self, action):
+        self.calls.append('guard-' + action)
+
+    def recreate(self, raw):
+        self.calls.append('recreate-' + raw.decode())
+        self.compose.write_bytes(raw)
+
+    def verify(self, policy):
+        self.calls.append('verify')
+        if self.fail_at == 'verify':
+            raise ValueError('VERIFY_FAIL')
+
+    def restore(self):
+        self.calls.append('restore')
+        self.policy_path.write_bytes(self.original_policy_raw)
+        self.compose.write_bytes(self.original_compose_raw)
+
+
+class AgentActivationFlow(unittest.TestCase):
+    @staticmethod
+    def local_json(path, value):
+        Path(path).write_text(json.dumps(value))
+
+    def test_verify_failure_restores_and_opens_guard(self):
+        with tempfile.TemporaryDirectory() as directory, patch('agent_activation.time.sleep'), \
+                patch('agent_activation.write_json', side_effect=self.local_json):
+            host = FakeHost(directory, 'verify')
+            with self.assertRaisesRegex(ValueError, 'VERIFY_FAIL'):
+                apply(host)
+            self.assertEqual(host.policy_path.read_bytes(), b'old-policy')
+            self.assertEqual(host.compose.read_bytes(), b'old-compose')
+            self.assertEqual(json.loads((host.work / 'journal.json').read_bytes())['stage'], 'rolled_back')
+            self.assertEqual(host.calls[-3:], ['guard-close', 'restore', 'guard-open'])
+
+    def test_preflight_failure_does_not_touch_guard_or_service(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('agent_activation.write_json', side_effect=self.local_json):
+            host = FakeHost(directory, 'preflight')
+            with self.assertRaisesRegex(ValueError, 'PREFLIGHT_FAIL'):
+                apply(host)
+            self.assertEqual(host.calls, ['preflight'])
+            self.assertEqual(json.loads((host.work / 'journal.json').read_bytes())['stage'], 'rejected')
+
+    def test_success_records_completion_and_preserves_other_services(self):
+        with tempfile.TemporaryDirectory() as directory, patch('agent_activation.time.sleep'), \
+                patch('agent_activation.write_json', side_effect=self.local_json), \
+                patch('agent_activation.replace_preserving_mode',
+                      side_effect=lambda path, raw: Path(path).write_bytes(raw)):
+            host = FakeHost(directory)
+            result = apply(host)
+            self.assertEqual(result['stage'], 'completed')
+            self.assertEqual(host.policy_path.read_bytes(), b'new-policy')
+            self.assertEqual(host.calls, ['preflight', 'guard-close', 'recreate-' +
+                             json.dumps(host.proposed), 'verify', 'guard-open'])
+
+    def test_recovery_keeps_failure_journal_and_writes_receipt(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('agent_activation.write_json', side_effect=self.local_json), \
+                patch('agent_activation.atomic', side_effect=lambda path, raw:
+                      Path(path).write_bytes(raw)):
+            host = FakeHost(directory)
+            self.local_json(host.work / 'journal.json',
+                            {'stage': 'failed', 'createdNs': 1, 'guardStarted': True})
+            original = (host.work / 'journal.json').read_bytes()
+            recover(host)
+            self.assertEqual((host.work / 'journal.json').read_bytes(), original)
+            self.assertEqual((host.work / 'recovered').read_bytes(), b'true')
+            self.assertEqual(host.calls, ['guard-close', 'restore', 'guard-open'])
+
+    def test_recovery_before_guard_does_not_recreate_coach(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('agent_activation.write_json', side_effect=self.local_json), \
+                patch('agent_activation.atomic', side_effect=lambda path, raw:
+                      Path(path).write_bytes(raw)):
+            host = FakeHost(directory)
+            self.local_json(host.work / 'journal.json', {'stage': 'failed', 'createdNs': 1})
+            recover(host)
+            self.assertEqual(host.calls, [])
+
+
+if __name__ == '__main__':
+    unittest.main()
