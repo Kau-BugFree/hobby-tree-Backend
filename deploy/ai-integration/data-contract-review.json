@@ -43,7 +43,8 @@
     "image": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-items@sha256:3701c88f01ef6613587c31a8206bf711f620a8ad746f472fe34270e965713ec3",
     "source": "9906ade78c5740f658d2333ef3d773c3d6d2675c",
     "imageIds": [
-      "sha256:3701c88f01ef6613587c31a8206bf711f620a8ad746f472fe34270e965713ec3"
+      "sha256:3701c88f01ef6613587c31a8206bf711f620a8ad746f472fe34270e965713ec3",
+      "sha256:e3a30b936a2da950e2bc2b364f4c0f41aaccabf174bd04ba6413ab98602c4f3b"
     ],
     "files": {
       "/app/item_recommender/__init__.py": "2f3cab2a332148e256028d4c1375183cf6424dd0f9e636a9f30559583a2129f3",

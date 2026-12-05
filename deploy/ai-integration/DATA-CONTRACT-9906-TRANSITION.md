@@ -13,7 +13,10 @@
   파일 변경 5개와 API·worker 공통 이미지 `sha256:3701c88f01ef6613587c31a8206bf711f620a8ad746f472fe34270e965713ec3`를
   검토한다. 합성 `previous → candidate → previous` provider-state 왕복은
   외부 호출 0회로 통과했다. 후보 계약은
-  `da3d4f4f2f4819afa2d1801ffa496ccfb4f0d836bb4fd377d731c2bcac32e54e`다.
+  `88b08b6733768e48fabcc5843c44eea95d8a56ae5fcaa18e30bb2a89a8a31bb9`다.
+  ECR 인덱스 이미지 ID와 보안 검사한 linux/amd64 자식 이미지 ID
+  `sha256:e3a30b936a2da950e2bc2b364f4c0f41aaccabf174bd04ba6413ab98602c4f3b`를
+  모두 정확히 고정한다. 허용되지 않은 다른 이미지 ID는 거부한다.
 
 ## 이전 경계
 
