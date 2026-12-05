@@ -3,7 +3,7 @@ import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-from check_image_security import MIN_ZSTD, check_zstd
+from check_image_security import MIN_OPENSSL, MIN_PASSWD, MIN_ZSTD, check_debian_packages, check_zstd
 
 
 class ZstdSecurityTests(unittest.TestCase):
@@ -32,6 +32,33 @@ class ZstdSecurityTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Unpatched zstd package"):
                 check_zstd()
             loader.assert_not_called()
+
+
+class DebianPackageSecurityTests(unittest.TestCase):
+    def test_missing_os_package_fails_closed(self):
+        with patch("check_image_security.subprocess.check_output",
+                   side_effect=subprocess.CalledProcessError(1, "dpkg-query")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                check_debian_packages()
+
+    def test_rejects_old_openssl_and_passwd(self):
+        for package, old_version in (("openssl", "3.5.9-1~deb13u1"),
+                                     ("passwd", "1:4.17.4-2")):
+            with self.subTest(package=package), \
+                    patch("check_image_security.subprocess.check_output",
+                          side_effect=lambda command, text: old_version if command[-1] == package else "patched"), \
+                    patch("check_image_security.subprocess.run",
+                          side_effect=lambda command: Mock(returncode=int(command[2] == old_version))):
+                with self.assertRaisesRegex(RuntimeError, package):
+                    check_debian_packages()
+
+    def test_checks_all_patched_packages(self):
+        with patch("check_image_security.subprocess.check_output", return_value="patched"), \
+                patch("check_image_security.subprocess.run", return_value=Mock(returncode=0)) as compare:
+            check_debian_packages()
+            checked = [call.args[0] for call in compare.call_args_list]
+        self.assertIn(["dpkg", "--compare-versions", "patched", "ge", MIN_OPENSSL], checked)
+        self.assertIn(["dpkg", "--compare-versions", "patched", "ge", MIN_PASSWD], checked)
 
 
 if __name__ == "__main__":
