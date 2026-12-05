@@ -22,7 +22,7 @@ POLICY = Path('/etc/hobbytree/ai-release.json')
 RELEASE_ROOT = Path('/var/lib/hobbytree-ai-release')
 AGENT_ROOT = Path('/var/lib/hobbytree-agent-activation')
 IMAGE = ('494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-coach@sha256:'
-         '14a83d0e27d444467a4dd7c4fda5c5d5e0f967993c56beb64303e7b71ac6d785')
+         'f3a87a945a90489909a9fc153388623404b8e892ad87e34613092885ef52c5bb')
 
 
 def replace_preserving_mode(path, raw):
