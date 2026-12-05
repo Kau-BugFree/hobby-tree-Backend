@@ -265,7 +265,14 @@ def recover(host):
             host.verify(json.loads(host.original_policy_raw), check_peers=False)
             host.guard('open')
         else:
-            require(False, 'AGENT_COMPLETED_CONFIG_DRIFT')
+            # The same failure can interrupt rollback between restoring policy
+            # and Compose. Each file must still match a preserved endpoint.
+            require(installed[0] in (candidate_policy, host.original_policy_raw)
+                    and installed[1] in (candidate_compose, host.original_compose_raw),
+                    'AGENT_COMPLETED_CONFIG_DRIFT')
+            host.guard('close')
+            host.restore()
+            host.guard('open')
     elif already_recovered or old['stage'] in ('rolled_back', 'rejected') or not old.get('guardStarted'):
         # No traffic guard or config mutation has begun.
         require(host.policy_path.read_bytes() == host.original_policy_raw,

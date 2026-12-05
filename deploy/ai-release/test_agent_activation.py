@@ -250,6 +250,24 @@ class AgentActivationFlow(unittest.TestCase):
             recover(host)
             self.assertEqual(host.calls, ['verify', 'guard-open'])
 
+    def test_completed_journal_with_partial_rollback_finishes_restore(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('agent_activation.write_json', side_effect=self.local_json), \
+                patch('agent_activation.atomic', side_effect=lambda path, raw:
+                      Path(path).write_bytes(raw)):
+            host = FakeHost(directory)
+            host.original_policy_raw = b'{}'
+            host.policy_path.write_bytes(b'{}')
+            host.compose.write_bytes(b'new-compose')
+            (host.work / 'candidate-policy').write_bytes(b'{"enabled": true}')
+            (host.work / 'candidate-compose').write_bytes(b'new-compose')
+            self.local_json(host.work / 'journal.json',
+                            {'stage': 'completed', 'createdNs': 1, 'guardStarted': True})
+            recover(host)
+            self.assertEqual(host.calls, ['guard-close', 'restore', 'guard-open'])
+            self.assertEqual(host.compose.read_bytes(), b'old-compose')
+            self.assertTrue((host.work / 'recovered').exists())
+
 
 if __name__ == '__main__':
     unittest.main()
