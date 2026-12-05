@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from agent_activation import IMAGE, apply, expected_runtime, proposal, recover
+from agent_activation import IMAGE, apply, expected_runtime, proposal, recover, unresolved_journals
 from contracts import compose_contract, runtime_contract
 from test_agent_config import baseline
 
@@ -32,9 +32,12 @@ def inputs():
     old['services']['coach']['image'] = IMAGE
     old['services']['coach']['environment']['COACH_LLM_ENABLED'] = 'true'
     before = before_container()
-    policy = {'enabled': True, 'services': {'coach': {'port': 8003,
+    policy = {'enabled': True, 'services': {'coach': {'port': 8003, 'compose': '/same/compose',
               'composeContract': compose_contract(old, 'coach'),
-              'runtimeContract': runtime_contract(before), 'image': IMAGE}},
+              'runtimeContract': runtime_contract(before), 'image': IMAGE},
+              'recommender': {'compose': '/same/compose',
+                              'composeContract': compose_contract(old, 'recommender'),
+                              'runtimeContract': 'peer-runtime-unchanged'}},
               'protectedFiles': {'/model': 'unchanged'}}
     return policy, old, before
 
@@ -51,6 +54,10 @@ class AgentActivationContract(unittest.TestCase):
         self.assertEqual(new['services']['coach']['environment']['COACH_AGENT_ENABLED'], 'true')
         self.assertEqual(new_policy['services']['coach']['runtimeContract'], expected_runtime(before))
         self.assertEqual(new_policy['services']['coach']['composeContract'], compose_contract(new, 'coach'))
+        self.assertEqual(new_policy['services']['recommender']['composeContract'],
+                         compose_contract(new, 'recommender'))
+        self.assertEqual(new_policy['services']['recommender']['runtimeContract'],
+                         'peer-runtime-unchanged')
         self.assertEqual(new_policy['protectedFiles'], policy['protectedFiles'])
 
     def test_image_health_runtime_and_compose_drift_fail_closed(self):
@@ -70,6 +77,24 @@ class AgentActivationContract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'DUPLICATE_RUNTIME_ENV_NAME'):
             expected_runtime(before)
 
+    def test_shared_compose_policy_drift_rejected(self):
+        policy, old, before = inputs()
+        policy['services']['recommender']['composeContract'] = 'stale'
+        with self.assertRaisesRegex(ValueError, 'SHARED_COMPOSE_DRIFT'):
+            proposal(policy, old, before)
+
+    def test_image_runner_barrier_remains_until_resolution_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            work = root / 'agent-20261205-01'
+            work.mkdir()
+            (work / 'journal.json').write_text(json.dumps(
+                {'stage': 'agent_transition', 'createdNs': 1}))
+            self.assertEqual(unresolved_journals(root), ['agent-20261205-01'])
+            self.assertEqual(unresolved_journals(root, except_id=work.name), [])
+            (work / 'recovered').write_text('true')
+            self.assertEqual(unresolved_journals(root), [])
+
 
 class FakeHost:
     def __init__(self, directory, fail_at=None):
@@ -85,7 +110,8 @@ class FakeHost:
         self.calls = []
         self.proposed = {'services': {'coach': {'image': IMAGE, 'environment':
                          {'COACH_AGENT_ENABLED': 'true'}}}}
-        self.docker = type('FakeDocker', (), {'render_config': lambda _: self.proposed})()
+        self.docker = type('FakeDocker', (), {'render_config': lambda _: self.proposed,
+                                             'target': {'compose': '/same/compose'}})()
 
     def preflight(self):
         self.calls.append('preflight')
@@ -93,7 +119,7 @@ class FakeHost:
             raise ValueError('PREFLIGHT_FAIL')
         (self.work / 'candidate-compose').write_bytes(json.dumps(self.proposed).encode())
         (self.work / 'candidate-policy').write_bytes(b'new-policy')
-        return {'services': {'coach': {'composeContract':
+        return {'services': {'coach': {'compose': '/same/compose', 'composeContract':
                 compose_contract(self.proposed, 'coach')}}}
 
     def guard(self, action):

@@ -48,6 +48,19 @@ def expected_runtime(before):
     return runtime_contract(result)
 
 
+def unresolved_journals(root, *, except_id=None):
+    """Share the image runner's fail-closed journal barrier across both executors."""
+    blocked = []
+    for path in root.glob('*/journal.json'):
+        if path.parent.name == except_id:
+            continue
+        record = json.loads(path.read_bytes())
+        if record['stage'] not in ('completed', 'rolled_back', 'rejected') \
+                and not (path.parent / 'recovered').is_file():
+            blocked.append(path.parent.name)
+    return blocked
+
+
 def proposal(policy, original, before):
     """Pure transition contract; retain every unrelated policy/Compose field."""
     target = policy['services']['coach']
@@ -59,7 +72,12 @@ def proposal(policy, original, before):
     proposed = candidate(original, image=IMAGE, model_id=HAIKU)
     verify_pair(original, proposed, image=IMAGE, model_id=HAIKU)
     new_policy = copy.deepcopy(policy)
-    new_policy['services']['coach']['composeContract'] = compose_contract(proposed, 'coach')
+    # A resolved Compose file is hashed in full for every managed service in it.
+    for name, service in policy['services'].items():
+        if service['compose'] == target['compose']:
+            require(service['composeContract'] == compose_contract(original, name),
+                    'SHARED_COMPOSE_DRIFT')
+            new_policy['services'][name]['composeContract'] = compose_contract(proposed, name)
     new_policy['services']['coach']['runtimeContract'] = expected_runtime(before)
     require({key for key in target if target[key] != new_policy['services']['coach'][key]}
             == {'composeContract', 'runtimeContract'}, 'AGENT_POLICY_SCOPE')
@@ -194,7 +212,9 @@ def apply(host):
         replace_preserving_mode(host.policy_path, (host.work / 'candidate-policy').read_bytes())
         installed = host.docker.render_config()
         proposed = json.loads((host.work / 'candidate-compose').read_bytes())
-        require(compose_contract(installed, 'coach') == new_policy['services']['coach']['composeContract']
+        require(all(compose_contract(installed, name) == service['composeContract']
+                    for name, service in new_policy['services'].items()
+                    if service['compose'] == host.docker.target['compose'])
                 and {name: service.get('image') for name, service in installed['services'].items()}
                 == {name: service.get('image') for name, service in proposed['services'].items()},
                 'AGENT_INSTALLED_COMPOSE_DRIFT')
@@ -223,13 +243,18 @@ def recover(host):
     journal_path = host.work / 'journal.json'
     old = json.loads(journal_path.read_bytes())
     require(old['stage'] in ('preflight', 'guarding', 'switching', 'verified', 'failed',
-                             'recovery_required')
+                             'recovery_required', 'completed', 'rolled_back', 'rejected')
             and not (host.work / 'recovered').exists(), 'AGENT_RECOVERY_NOT_APPLICABLE')
     for other in host.work.parent.glob('*/journal.json'):
         if other.parent != host.work:
             require(json.loads(other.read_bytes())['createdNs'] < old['createdNs'],
                     'AGENT_RECOVERY_SUPERSEDED')
-    if not old.get('guardStarted'):
+    if old['stage'] == 'completed':
+        require(host.policy_path.read_bytes() == (host.work / 'candidate-policy').read_bytes()
+                and host.compose.read_bytes() == (host.work / 'candidate-compose').read_bytes(),
+                'AGENT_COMPLETED_CONFIG_DRIFT')
+        host.verify(json.loads((host.work / 'candidate-policy').read_bytes()))
+    elif old['stage'] in ('rolled_back', 'rejected') or not old.get('guardStarted'):
         # No traffic guard or config mutation has begun.
         require(host.policy_path.read_bytes() == host.original_policy_raw,
                 'AGENT_EARLY_RECOVERY_POLICY_DRIFT')
@@ -259,17 +284,32 @@ def main():
     with exclusive(release_root):
         with exclusive(agent_root):
             work = agent_root / args.id
+            barrier = release_root / args.id
             if args.recover:
                 trusted_directory(work)
+                trusted_directory(barrier)
+                require(not unresolved_journals(release_root, except_id=args.id)
+                        and not unresolved_journals(agent_root, except_id=args.id),
+                        'OTHER_RELEASE_UNRESOLVED')
                 recover(Host(work, recovery=True))
+                atomic(barrier / 'recovered', b'true')
                 status = 'recovered'
             else:
-                require(not any(json.loads(p.read_bytes())['stage']
-                                not in ('completed', 'rolled_back', 'rejected')
-                                and not (p.parent / 'recovered').is_file()
-                                for p in agent_root.glob('*/journal.json')), 'AGENT_RECOVERY_REQUIRED')
+                require(not unresolved_journals(release_root)
+                        and not unresolved_journals(agent_root), 'OTHER_RELEASE_UNRESOLVED')
                 work.mkdir(mode=0o700, exist_ok=False)
-                status = apply(Host(work))['stage']
+                host = Host(work)
+                barrier.mkdir(mode=0o700, exist_ok=False)
+                write_json(barrier / 'journal.json',
+                           {'stage': 'agent_transition', 'createdNs': time.time_ns()})
+                try:
+                    status = apply(host)['stage']
+                    atomic(barrier / 'recovered', b'true')
+                except BaseException:
+                    journal = work / 'journal.json'
+                    if journal.is_file() and json.loads(journal.read_bytes())['stage'] in ('rolled_back', 'rejected'):
+                        atomic(barrier / 'recovered', b'true')
+                    raise
     print(json.dumps({'id': args.id, 'status': status, 'paidCalls': 0}))
 
 
