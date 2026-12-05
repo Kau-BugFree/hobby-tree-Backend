@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import stat
 import time
@@ -100,8 +101,17 @@ class Host:
         return peers
 
     def preflight(self):
+        require(self.policy['minimumFreeBytes'] >= 2 * 1024**3
+                and shutil.disk_usage(self.work).free >= self.policy['minimumFreeBytes'],
+                'AGENT_DISK_HEADROOM')
         self.docker.protected()
         before = self.docker.inspect()
+        require(before['HostConfig']['Memory'] == 5 * 1024**3
+                and before['HostConfig']['MemorySwap'] == 5 * 1024**3
+                and before['HostConfig']['ReadonlyRootfs'] is True, 'AGENT_HOST_RUNTIME_GUARD')
+        for destination in ('/models', '/state/index'):
+            require(any(m['Destination'] == destination and m['RW'] is False
+                        for m in before['Mounts']), 'AGENT_ASSET_READONLY_REQUIRED')
         resolved = self.docker.render_config()
         proposed, new_policy = proposal(self.policy, resolved, before)
         self.health()
