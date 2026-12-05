@@ -129,7 +129,7 @@ class FakeHost:
         self.calls.append('recreate-' + raw.decode())
         self.compose.write_bytes(raw)
 
-    def verify(self, policy):
+    def verify(self, policy, *, check_peers=True):
         self.calls.append('verify')
         if self.fail_at == 'verify':
             raise ValueError('VERIFY_FAIL')
@@ -183,6 +183,8 @@ class AgentActivationFlow(unittest.TestCase):
                 patch('agent_activation.atomic', side_effect=lambda path, raw:
                       Path(path).write_bytes(raw)):
             host = FakeHost(directory)
+            host.original_policy_raw = b'{}'
+            host.policy_path.write_bytes(b'{}')
             self.local_json(host.work / 'journal.json',
                             {'stage': 'failed', 'createdNs': 1, 'guardStarted': True})
             original = (host.work / 'journal.json').read_bytes()
@@ -190,6 +192,9 @@ class AgentActivationFlow(unittest.TestCase):
             self.assertEqual((host.work / 'journal.json').read_bytes(), original)
             self.assertEqual((host.work / 'recovered').read_bytes(), b'true')
             self.assertEqual(host.calls, ['guard-close', 'restore', 'guard-open'])
+            recover(host)  # image-release barrier may not have been marked yet
+            self.assertEqual(host.calls[-1], 'verify')
+            self.assertEqual((host.work / 'journal.json').read_bytes(), original)
 
     def test_recovery_before_guard_does_not_recreate_coach(self):
         with tempfile.TemporaryDirectory() as directory, \
@@ -200,6 +205,18 @@ class AgentActivationFlow(unittest.TestCase):
             self.local_json(host.work / 'journal.json', {'stage': 'failed', 'createdNs': 1})
             recover(host)
             self.assertEqual(host.calls, [])
+
+    def test_recovery_of_preinitialized_journal_needs_no_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('agent_activation.write_json', side_effect=self.local_json), \
+                patch('agent_activation.atomic', side_effect=lambda path, raw:
+                      Path(path).write_bytes(raw)):
+            host = FakeHost(directory)
+            self.local_json(host.work / 'journal.json',
+                            {'stage': 'preflight', 'createdNs': 1, 'guardStarted': False})
+            recover(host)
+            self.assertEqual(host.calls, [])
+            self.assertTrue((host.work / 'recovered').exists())
 
 
 if __name__ == '__main__':

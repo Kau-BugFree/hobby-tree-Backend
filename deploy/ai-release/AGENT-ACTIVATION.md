@@ -23,6 +23,7 @@ python3 /opt/hobbytree-ai-release/agent_activation.py --id agent-20261205-01
 이미지 전용 배포기와 같은 lock을 사용한다. 전환 중에는 기존 `/var/lib/hobbytree-ai-release/<id>/journal.json`에 미완료 표시를 두어 이미지 배포를 차단한다. 성공·복구 완료 후에는 그 디렉터리에 해소 표시를 남긴다. Agent 도구도 기존 이미지 배포 journal의 미해결 항목을 검사한다. 코치와 추천기가 Compose 파일을 공유하면 두 서비스의 Compose 계약을 함께 갱신하고, 추천기 실행 계약·이미지는 유지한다.
 
 실패 시 원본 Compose·policy와 Agent 비활성 코치를 복원한다. 대화 SQLite·상품 DB·provider-state를 과거 백업으로 덮어쓰지 않는다. `recovery_required` 또는 중단 기록은 기존 journal을 보존하고 아래 별도 복구 명령으로 처리한다. 검증이 끝나기 전에는 ingress 차단을 임의로 지우지 않는다.
+복구 도중 한쪽 journal의 해소 표시만 저장됐다면 같은 복구 명령을 다시 실행해 실제 코치 상태를 확인한 뒤 나머지 표시를 완료한다.
 
 ```sh
 python3 /opt/hobbytree-ai-release/agent_activation.py --id agent-20261205-01 --recover

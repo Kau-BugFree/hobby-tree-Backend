@@ -244,30 +244,34 @@ def recover(host):
     journal_path = host.work / 'journal.json'
     old = json.loads(journal_path.read_bytes())
     require(old['stage'] in ('preflight', 'guarding', 'switching', 'verified', 'failed',
-                             'recovery_required', 'completed', 'rolled_back', 'rejected')
-            and not (host.work / 'recovered').exists(), 'AGENT_RECOVERY_NOT_APPLICABLE')
+                             'recovery_required', 'completed', 'rolled_back', 'rejected'),
+            'AGENT_RECOVERY_NOT_APPLICABLE')
     for other in host.work.parent.glob('*/journal.json'):
         if other.parent != host.work:
             require(json.loads(other.read_bytes())['createdNs'] < old['createdNs'],
                     'AGENT_RECOVERY_SUPERSEDED')
+    already_recovered = (host.work / 'recovered').is_file()
     if old['stage'] == 'completed':
         require(host.policy_path.read_bytes() == (host.work / 'candidate-policy').read_bytes()
                 and host.compose.read_bytes() == (host.work / 'candidate-compose').read_bytes(),
                 'AGENT_COMPLETED_CONFIG_DRIFT')
-        host.verify(json.loads((host.work / 'candidate-policy').read_bytes()))
-    elif old['stage'] in ('rolled_back', 'rejected') or not old.get('guardStarted'):
+        host.verify(json.loads((host.work / 'candidate-policy').read_bytes()), check_peers=False)
+    elif already_recovered or old['stage'] in ('rolled_back', 'rejected') or not old.get('guardStarted'):
         # No traffic guard or config mutation has begun.
         require(host.policy_path.read_bytes() == host.original_policy_raw,
                 'AGENT_EARLY_RECOVERY_POLICY_DRIFT')
         require(host.compose.read_bytes() == host.original_compose_raw,
                 'AGENT_EARLY_RECOVERY_COMPOSE_DRIFT')
+        if already_recovered:
+            host.verify(json.loads(host.original_policy_raw), check_peers=False)
     else:
         host.guard('close')
         host.restore()
         host.guard('open')
-    write_json(host.work / ('recovery-' + str(time.time_ns()) + '.json'),
-               {'status': 'recovered', 'paidCalls': 0})
-    atomic(host.work / 'recovered', b'true')
+    if not already_recovered:
+        write_json(host.work / ('recovery-' + str(time.time_ns()) + '.json'),
+                   {'status': 'recovered', 'paidCalls': 0})
+        atomic(host.work / 'recovered', b'true')
 
 
 def main():
@@ -288,18 +292,23 @@ def main():
             barrier = release_root / args.id
             if args.recover:
                 trusted_directory(work)
-                trusted_directory(barrier)
+                if barrier.exists():
+                    trusted_directory(barrier)
                 require(not unresolved_journals(release_root, except_id=args.id)
                         and not unresolved_journals(agent_root, except_id=args.id),
                         'OTHER_RELEASE_UNRESOLVED')
                 recover(Host(work, recovery=True))
-                atomic(barrier / 'recovered', b'true')
+                if barrier.exists():
+                    atomic(barrier / 'recovered', b'true')
                 status = 'recovered'
             else:
                 require(not unresolved_journals(release_root)
                         and not unresolved_journals(agent_root), 'OTHER_RELEASE_UNRESOLVED')
                 work.mkdir(mode=0o700, exist_ok=False)
                 host = Host(work)
+                write_json(work / 'journal.json',
+                           {'stage': 'preflight', 'createdNs': time.time_ns(),
+                            'paidCalls': 0, 'guardStarted': False})
                 barrier.mkdir(mode=0o700, exist_ok=False)
                 write_json(barrier / 'journal.json',
                            {'stage': 'agent_transition', 'createdNs': time.time_ns()})
