@@ -1,12 +1,12 @@
 # 코치 Agent 가역 활성화
 
-Issue #455. 기존 코치 이미지 `coach-main-279ea74`는 유지하고 Agent 설정 세 값만 바꾼다. 기존 이미지 전용 `runner.py`에 설정 변경을 주입하지 않는다. `agent_activation.py`는 별도 운영 전환 도구이며, 현재 이미지·Compose·policy·실행 컨테이너·Haiku health·5GiB·읽기 전용 모델/색인을 모두 확인한 후 실행한다.
+Issue #455·#461. 보안 패치 코치 이미지 `coach-main-279ea74-20261205-r2`를 이미지 전용 배포기로 먼저 설치한 뒤 Agent 설정 세 값만 바꾼다. 기존 이미지 전용 `runner.py`에 설정 변경을 주입하지 않는다. `agent_activation.py`는 별도 운영 전환 도구이며, 현재 이미지·Compose·policy·실행 컨테이너·Haiku health·5GiB·읽기 전용 모델/색인을 모두 확인한 후 실행한다.
 
 ## 사전 조건
 
 - 최신 `main`의 이 도구와 `agent_config.py`, `contracts.py`, `runner.py`, `drain.py`를 검증된 동일 패키지로 GPU에 설치한다. 임의로 다른 버전의 모듈을 섞지 않는다.
 - GPU의 `/etc/hobbytree/ai-release.json`은 기존 이미지 배포기가 사용하던 승인 policy다. `/var/lib/hobbytree-ai-release`는 root 전용이며 현재 진행 중인 배포가 없어야 한다.
-- 실행 이미지는 이 도구에 고정된 digest `sha256:14a83d0e…6d785`다. 다른 이미지이면 새 검토 없이 실행하지 않는다.
+- 실행 이미지는 이 도구에 고정된 digest `sha256:f3a87a9…c5bb`다. 이전 이미지 `sha256:14a83d0e…6d785`에선 실행하지 않는다. 다른 이미지이면 새 검토 없이 실행하지 않는다.
 - 팀원 사용이 끝난 유지보수 시간에만 수행한다. 코치·STT는 약 4~15분 중단될 수 있다. 데이터 수집 worker, 추천기, Backend를 재시작하지 않는다.
 - Agent가 켜진 뒤 질문마다 판단용 Haiku 호출이 추가될 수 있다. 이 도구는 `/health`만 검사하며 STT·Haiku·공급자 유료 요청은 만들지 않는다.
 
