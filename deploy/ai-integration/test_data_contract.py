@@ -61,13 +61,26 @@ class ItemDataContract(unittest.TestCase):
                                'data-contract-9906-evidence.json').read_text(encoding='utf8'))
         with patch.object(dc, 'ROOT', self.active_root):
             self.assertEqual(dc.verify_artifact(artifact),
-                             'da3d4f4f2f4819afa2d1801ffa496ccfb4f0d836bb4fd377d731c2bcac32e54e')
+                             '88b08b6733768e48fabcc5843c44eea95d8a56ae5fcaa18e30bb2a89a8a31bb9')
             self.assertEqual(dc.review()['candidate']['source'],
                              '9906ade78c5740f658d2333ef3d773c3d6d2675c')
             old_policy = copy.deepcopy(self.policy)
             old_policy['services']['item-api']['dataContract'] = self.artifact['dataContract']
             with self.assertRaisesRegex(ValueError, 'EXISTING_DATA_CONTRACT_REVIEW_REQUIRED'):
                 dc.candidate_policy(old_policy, artifact)
+
+    def test_active_candidate_accepts_only_reviewed_ecr_child_image(self):
+        with patch.object(dc, 'ROOT', self.active_root):
+            candidate = dc.review()['candidate']
+            security = json.loads((self.active_root / 'ecr-security-review.json').read_text(encoding='utf8'))
+            child_id = security['roleReviews']['api']['manifestDigest']
+            self.assertIn(child_id, candidate['imageIds'])
+            observed = {'imageId': child_id, 'source': candidate['source'],
+                        'files': copy.deepcopy(candidate['files'])}
+            dc.verify_observation(observed, candidate)
+            observed['imageId'] = 'sha256:' + '0' * 64
+            with self.assertRaisesRegex(ValueError, 'DATA_IMAGE_MISMATCH'):
+                dc.verify_observation(observed, candidate)
 
     def test_existing_contract_transition_is_exact_and_pure(self):
         artifact = json.loads((self.active_root / 'fixtures' /
