@@ -14,6 +14,8 @@ import zlib
 
 MIN_ZLIB = "1:1.3.dfsg+really1.3.1-1+deb13u1"
 MIN_ZSTD = "1.5.7+dfsg-1+deb13u1"
+MIN_OPENSSL = "3.5.10-1~deb13u1"
+MIN_PASSWD = "1:4.17.4-2+deb13u1"
 
 
 def require(condition, message):
@@ -52,14 +54,19 @@ def check_zstd():
             "zstd_roundtrip": "passed"}
 
 
-def main():
-    zstd_result = check_zstd()
+def check_debian_packages():
+    """Reject unpatched OS packages before exercising native TLS libraries."""
     for package, minimum in (("libc6", "2.41-12+deb13u5"), ("libc-bin", "2.41-12+deb13u5"),
-                             ("libssl3t64", "3.5.9-1~deb13u1"), ("openssl", "3.5.9-1~deb13u1"),
-                             ("openssl-provider-legacy", "3.5.9-1~deb13u1")):
-        installed = subprocess.check_output(["dpkg-query", "-W", "-f=${Version}", package], text=True)
+                             ("libssl3t64", MIN_OPENSSL), ("openssl", MIN_OPENSSL),
+                             ("openssl-provider-legacy", MIN_OPENSSL), ("passwd", MIN_PASSWD)):
+        installed = subprocess.check_output(["dpkg-query", "-W", "-f=${Version}", package], text=True).strip()
         require(subprocess.run(["dpkg", "--compare-versions", installed, "ge", minimum]).returncode == 0,
                 f"{package} {installed} below reviewed version {minimum}")
+
+
+def main():
+    zstd_result = check_zstd()
+    check_debian_packages()
     # Exercise the normal Python TLS client setup offline after updating the OS libraries.
     context = ssl.create_default_context()
     require(context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED and context.get_ca_certs(),

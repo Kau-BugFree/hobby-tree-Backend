@@ -1,5 +1,24 @@
 # 소형 GPU 이미지 High 영향 검토
 
+## 2026-12-05 운영 코치 재검사와 Issue #458 후보
+
+운영 코치의 기존 ECR manifest `sha256:14a83d0e27d444467a4dd7c4fda5c5d5e0f967993c56beb64303e7b71ac6d785`를
+다시 Basic scan한 결과는 2026-12-05 15:46 KST COMPLETE, High 13·Medium 6·UNDEFINED 1이다.
+이전 12월 1일 판정의 유효기간은 끝났다. 기존 배포 기록과 이전 영향 검토는 보존하며,
+새 결과를 이전의 `High 0` 결과로 대체하거나 신규 이미지에 승계하지 않는다.
+
+| 소스·설치 버전 | 이번 발견 | 수정 버전·호출 경로·조치 |
+| --- | --- | --- |
+| OpenSSL `3.5.9-1~deb13u1` | CVE-2026-121482, 88822, 95691, 120666, 35190, 84786, 107494, 88823, 107496, 95692, 107493, 84785, 124709 (13) | [DSA-6682-1](https://security-tracker.debian.org/tracker/DSA-6682-1)의 trixie 수정판 `3.5.10-1~deb13u1`로 `openssl`·`libssl3t64`·`openssl-provider-legacy`를 함께 갱신한다. HTTPS/TLS는 코치의 외부 호출 경로이므로 사용하지 않는 QUIC/CMS 등 개별 조건만으로 구버전을 허용하지 않는다. |
+| shadow `1:4.17.4-2` | CVE-2026-135901 (1) | [DSA-6661-1](https://security-tracker.debian.org/tracker/DSA-6661-1)의 수정판 `passwd=1:4.17.4-2+deb13u1`로 갱신한다. `useradd`는 이미지 빌드 중 실행하고, 운영 코치는 UID10001에서 계정 변경 명령을 실행하지 않는다. |
+| util-linux `2.41.5-0+deb13u1` | CVE-2026-78409, 78410, 76642, 3184, 78408 (5) | [Debian tracker](https://security-tracker.debian.org/tracker/source-package/util-linux)의 trixie 수정판이 아직 없다. mount helper·nsenter 등 특권 CLI 경로이며 코치 요청은 HTTP/SQLite/모델 호출이다. 런타임 UID10001, capability 0, no-new-privileges, read-only rootfs, setuid/setgid 제거, host namespace와 Docker socket 미공유를 유지한다. 이는 OS 패키지 수정이나 호스트 전체의 면제를 뜻하지 않는다. |
+| dpkg `1.22.22` | CVE-2026-91094 (1) | 기존 `deploy/ai-release/releases/coach-main-279ea74-20261201-r1-review.md`의 검토 조건을 재확인한다. `dpkg-dev`·`dpkg-source`를 실행하는 사용자 요청 경로가 없고, 소스 패키지 처리도 없다. |
+
+이 변경은 **이미지 후보 준비**일 뿐이다. Linux 이미지 빌드에서 실제 설치된 Debian revision,
+TLS 초기화, 비권한 실행·색인 회귀 검사를 통과하고, 새로운 digest의 독립 ECR scan에서
+모든 발견을 다시 대조해야 한다. 패키지 제거·베이스 변경으로 분류나 건수가 달라지면
+새로운 결과를 개별 검토한다. 검사 완료 전 기존 코치를 교체하거나 Agent를 켜지 않는다.
+
 Issue #256, 2026-11-22. 대상은 `coach.Dockerfile`로 빌드한 소형 GPU 후보와
 `compose.candidate.yml`, 고정 AI9364bfa다. 기존 CPU 운영 이미지·EC2 host OS의
 보안 판정을 대신하지 않는다. 실제 GPU·운영 전환 성공 결과도 아니다.
