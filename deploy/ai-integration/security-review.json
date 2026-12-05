@@ -141,6 +141,12 @@
       "scope": "API and active collection worker; unchanged DB review retains its original expiration; not deployment approval",
       "sourceRevision": "9906ade78c5740f658d2333ef3d773c3d6d2675c",
       "evidence": "ITEM-SECURITY-441-REVIEW.md"
+    },
+    "db": {
+      "reviewedOn": "2026-12-05",
+      "expiresOn": "2026-12-06",
+      "scope": "Unchanged private item PostgreSQL image; CI Trivy rescan only; not ECR or deployment approval",
+      "evidence": "ITEM-SECURITY-451-DB-REVIEW.md"
     }
   }
 }
