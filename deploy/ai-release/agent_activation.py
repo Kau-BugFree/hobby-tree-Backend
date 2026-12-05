@@ -252,10 +252,20 @@ def recover(host):
                     'AGENT_RECOVERY_SUPERSEDED')
     already_recovered = (host.work / 'recovered').is_file()
     if old['stage'] == 'completed':
-        require(host.policy_path.read_bytes() == (host.work / 'candidate-policy').read_bytes()
-                and host.compose.read_bytes() == (host.work / 'candidate-compose').read_bytes(),
-                'AGENT_COMPLETED_CONFIG_DRIFT')
-        host.verify(json.loads((host.work / 'candidate-policy').read_bytes()), check_peers=False)
+        candidate_policy = (host.work / 'candidate-policy').read_bytes()
+        candidate_compose = (host.work / 'candidate-compose').read_bytes()
+        installed = (host.policy_path.read_bytes(), host.compose.read_bytes())
+        if installed == (candidate_policy, candidate_compose):
+            host.verify(json.loads(candidate_policy), check_peers=False)
+            host.guard('open')
+        elif installed == (host.original_policy_raw, host.original_compose_raw):
+            # A failed final journal write may leave "completed" durable even
+            # after automatic rollback restored the original coach.
+            host.guard('close')
+            host.verify(json.loads(host.original_policy_raw), check_peers=False)
+            host.guard('open')
+        else:
+            require(False, 'AGENT_COMPLETED_CONFIG_DRIFT')
     elif already_recovered or old['stage'] in ('rolled_back', 'rejected') or not old.get('guardStarted'):
         # No traffic guard or config mutation has begun.
         require(host.policy_path.read_bytes() == host.original_policy_raw,

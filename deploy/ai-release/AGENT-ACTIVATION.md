@@ -29,4 +29,4 @@ python3 /opt/hobbytree-ai-release/agent_activation.py --id agent-20261205-01
 python3 /opt/hobbytree-ai-release/agent_activation.py --id agent-20261205-01 --recover
 ```
 
-이 도구는 기존 `ai-release.json`의 코치 `composeContract`·`runtimeContract`만 새 값으로 갱신한다. 나머지 정책과 이미지 승인 이력은 유지하여 이후 이미지 전용 배포기의 기준이 새 실제 runtime과 맞도록 한다. 실행 증거는 비공개 journal과 SSM command ID로 확인한다. 활성화 후 실제 앱 응답과 과금은 별도 운영 검증 범위다.
+이 도구는 기존 `ai-release.json`의 코치 `runtimeContract`와, 공유 Compose를 쓰는 코치·추천기의 `composeContract`를 함께 갱신한다. 나머지 정책과 이미지 승인 이력은 유지하여 이후 이미지 전용 배포기의 기준이 새 실제 runtime과 맞도록 한다. 실행 증거는 비공개 journal과 SSM command ID로 확인한다. 활성화 후 실제 앱 응답과 과금은 별도 운영 검증 범위다.
