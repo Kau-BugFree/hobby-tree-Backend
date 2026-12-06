@@ -1,6 +1,7 @@
 """Host-side commands for one disposable, local-only Compose project."""
 import argparse
 import json
+import math
 import os
 import subprocess
 import time
@@ -45,19 +46,32 @@ def local_guard():
     validate_model(model)
 
 
-def verify(wait_seconds):
-    deadline = time.monotonic() + wait_seconds
+def recovery_wait_seconds(result, requested):
+    if requested is not None:
+        return requested
+    # Scheduler handles at most 50 records, then waits 60s after that batch finishes.
+    return max(130, math.ceil(result['latestRetrySeconds'])
+               + 60 * (math.ceil(result['analysisPending'] / 50) + 1))
+
+
+def verify(wait_seconds=None):
+    deadline = None
     query = (ROOT / 'verify.sql').read_text(encoding='utf-8')
     while True:
         raw = run(COMPOSE + ['exec', '-T', 'postgres', 'psql', '-X', '-v', 'ON_ERROR_STOP=1',
                             '-U', 'load_owner', '-d', 'hobbytree_load464', '-Atc', query], True)
         result = json.loads(raw)
+        if deadline is None:
+            budget = recovery_wait_seconds(result, wait_seconds)
+            deadline = time.monotonic() + budget
+        result['observationBudgetSeconds'] = budget
+        result['observation'] = 'PENDING' if result['analysisPending'] else 'DRAINED'
         stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
         (ROOT / 'results' / (stamp + '-integrity.json')).write_text(
             json.dumps(result, indent=2), encoding='utf-8')
         if result['fixture'] != 'TEST_ONLY_load464':
             raise ValueError('Wrong fixture marker')
-        if any(result[k] for k in ('invalidCompletion', 'missingAnalysis', 'growthMismatch')):
+        if any(result[k] for k in ('invalidCompletion', 'missingAnalysis', 'missingGrowth', 'growthMismatch')):
             raise ValueError('Record/analysis/growth invariant failed ' + json.dumps(result))
         if not result['analysisPending'] or time.monotonic() >= deadline:
             print(json.dumps(result), flush=True)
@@ -68,10 +82,12 @@ def verify(wait_seconds):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['up', 'smoke', 'run', 'speech', 'verify', 'stats', 'down'])
-    parser.add_argument('driver_args', nargs=argparse.REMAINDER)
-    args = parser.parse_args()
-    if args.action != 'run' and args.driver_args:
+    parser.add_argument('--wait-seconds', type=int)
+    args, driver_args = parser.parse_known_args()
+    if args.action != 'run' and driver_args:
         parser.error('Driver arguments are accepted only by run')
+    if args.wait_seconds is not None and (args.action != 'verify' or not 0 <= args.wait_seconds <= 86400):
+        parser.error('wait-seconds is supported only for verify, in range 0..86400')
     local_guard()
     (ROOT / 'results').mkdir(exist_ok=True)
     if args.action == 'up':
@@ -82,12 +98,14 @@ def main():
         if result['completed'] == 0 or result['analysisPending'] != 0:
             raise ValueError('Smoke requires a completed and analyzed record')
     elif args.action == 'run':
-        run(COMPOSE + ['run', '--rm', 'driver', *args.driver_args])
+        run(COMPOSE + ['run', '--rm', 'driver', *driver_args])
     elif args.action == 'speech':
         run(COMPOSE + ['run', '--rm', '--entrypoint', 'python', 'driver', '-B', '/tools/speech.py'])
     elif args.action == 'verify':
-        if verify(130)['analysisPending']:
-            raise ValueError('Analysis queue did not drain in 130 seconds')
+        if verify(args.wait_seconds)['analysisPending']:
+            print('Analysis observation is incomplete. Check the saved queue/retry metrics '
+                  'and extend verify --wait-seconds as needed.')
+            raise SystemExit(2)
     elif args.action == 'stats':
         ids = run(COMPOSE + ['ps', '-q'], True).split()
         if not ids:

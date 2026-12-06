@@ -58,12 +58,33 @@ class HarnessTests(unittest.TestCase):
             (root / 'results').mkdir()
             (root / 'verify.sql').write_text('SELECT fixture')
             result = {'fixture': 'TEST_ONLY_load464', 'invalidCompletion': 1,
-                      'missingAnalysis': 0, 'growthMismatch': 0, 'analysisPending': 0}
+                      'missingAnalysis': 0, 'missingGrowth': 0,
+                      'growthMismatch': 0, 'analysisPending': 0}
             with patch.object(manage, 'ROOT', root), patch.object(
                 manage, 'run', return_value=json.dumps(result)):
                 with self.assertRaises(ValueError):
                     manage.verify(0)
-            self.assertEqual(json.loads(next((root / 'results').glob('*.json')).read_text()), result)
+            saved = json.loads(next((root / 'results').glob('*.json')).read_text())
+            self.assertEqual(saved['invalidCompletion'], 1)
+            self.assertEqual(saved['fixture'], result['fixture'])
+
+    def test_recovery_budget_accounts_for_batch_limit_and_retry_time(self):
+        result = {'analysisPending': 151, 'latestRetrySeconds': 600}
+        self.assertEqual(manage.recovery_wait_seconds(result, None), 900)
+        self.assertEqual(manage.recovery_wait_seconds(result, 1200), 1200)
+
+    def test_missing_growth_alone_fails_integrity(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'results').mkdir()
+            (root / 'verify.sql').write_text('SELECT fixture')
+            result = {'fixture': 'TEST_ONLY_load464', 'invalidCompletion': 0,
+                      'missingAnalysis': 0, 'growthMismatch': 0, 'missingGrowth': 1,
+                      'analysisPending': 0}
+            with patch.object(manage, 'ROOT', root), patch.object(
+                manage, 'run', return_value=json.dumps(result)):
+                with self.assertRaises(ValueError):
+                    manage.verify(0)
 
     def test_stt_transport_failure_preserves_result(self):
         with tempfile.TemporaryDirectory() as folder:

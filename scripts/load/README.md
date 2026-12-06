@@ -51,6 +51,8 @@ python3 scripts/load/manage.py run --users 1 --seconds 60 --pause 3
 python3 scripts/load/manage.py run --scenario failure --fault unavailable --users 2 --seconds 10
 python3 scripts/load/manage.py run --scenario failure --fault timeout --users 2 --seconds 10
 python3 scripts/load/manage.py verify
+# 관찰 시간을 직접 지정할 때
+python3 scripts/load/manage.py verify --wait-seconds 600
 # 모의 STT 응답으로 실제 백엔드의 분당 10건 제한 확인
 python3 scripts/load/manage.py speech
 ```
@@ -81,8 +83,13 @@ python3 scripts/load/manage.py down
 
 `stats`는 이 Compose에 속한 컨테이너만 조회하고 CPU·메모리 스냅샷을 JSONL로
 저장한다. 장시간 시험 중에는 별도 터미널에서 반복 실행해 수집한다.
-`verify`는 완료 receipt·분석 예약·성장 mirror와 원장을 검사하고 분석 대기열
-소진을 관찰한다. 결과를 저장한 뒤 `down`하면 이 프로젝트의 시험 DB 볼륨을 정리한다.
+`verify`는 완료 receipt·분석 예약·성장 mirror와 원장을 검사하고, 완료한
+나무/활동 조합마다 성장 기여가 정확히 한 건 있는지도 확인한다. 기본 관찰 시간은
+대기 건수, 실행당 50건/60초 간격과 다음 재시도 시각에서 계산한다. 관찰 시간이
+끝나도 대기 중이면 `observation=PENDING`을 기록하고 종료 코드 2를 반환한다.
+이는 관찰 미완료 상태다. 저장된 대기열·재시도 시각을 확인하고 `--wait-seconds`로
+관찰 시간을 늘릴 수 있다. 정합성 오류는 종료 코드 1로 실패한다.
+결과를 저장한 뒤 `down`하면 이 프로젝트의 시험 DB 볼륨을 정리한다.
 호스트의 결과 JSON은 남는다. 시험 중 Docker 로그도 별도 파일로 보관할 수 있다.
 
 이 구성의 측정 범위는 백엔드와 로컬 DB·Redis·모의 AI 연동이다. 운영 사양의
