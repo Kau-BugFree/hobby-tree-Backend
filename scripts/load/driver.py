@@ -17,6 +17,7 @@ from pathlib import Path
 from mock_ai import TOKEN
 
 BASE = 'http://backend:8080'
+RESULTS = Path('/results')
 # This fixture signing key is intentionally public and only used on the internal Docker network.
 KEY = base64.b64decode('VEVTVF9PTkxZX2xvYWQ0NjRfaXNvbGF0ZWRfa2V5X25ldmVyX3VzZV9mb3JfcmVhbF9hdXRoXzAxMjM0NTY3ODk=')
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -77,6 +78,8 @@ class Metrics:
         self.stop = threading.Event()
 
     def call(self, name, path, user, method='GET', body=None, expected=(200,)):
+        if self.stop.is_set():
+            raise LoadStopped()
         started = time.monotonic()
         status, payload = 0, {}
         ok = False
@@ -119,7 +122,9 @@ def journey(metrics, index, iteration, scenario):
             raise RuntimeError('Missing synthetic product response')
         return
     if scenario == 'next':
-        metrics.call('next', f'/api/v1/user-hobbies/{tree}/next-activities', user)
+        result = metrics.call('next', f'/api/v1/user-hobbies/{tree}/next-activities', user)
+        if result['status'] != 'RECOMMENDED':
+            raise RuntimeError('Unexpected recommendation state ' + result['status'])
         return
     metrics.call('list', '/api/v1/hobby-stages/830000/activities?size=20', user)
     started = metrics.call('start', f'/api/v1/user-hobbies/{tree}/activity-records', user,
@@ -143,6 +148,10 @@ def journey(metrics, index, iteration, scenario):
         raise RuntimeError(f'Unexpected recommendation state {result["status"]} fixture-user {index}')
 
 
+class LoadStopped(Exception):
+    pass
+
+
 def phase(users, duration, pause, scenario):
     metrics = Metrics()
     start = time.monotonic()
@@ -152,6 +161,8 @@ def phase(users, duration, pause, scenario):
         while time.monotonic() < end and not metrics.stop.is_set():
             try:
                 journey(metrics, index, iteration, scenario)
+            except LoadStopped:
+                break
             except Exception as failure:
                 with metrics.lock:
                     # Our RuntimeErrors contain route/status or invariant names, never bodies.
@@ -180,15 +191,17 @@ def main():
     # Product recommendations allow 20/user/minute. Keep normal phases below that budget.
     if args.scenario == 'items' and args.pause < 3.1:
         parser.error('items requires pause >= 3.1 seconds to avoid expected per-user rate limits')
-    if request('http://mock-ai:8010/healthz')[1].get('fixture') != 'TEST_ONLY_load464':
-        raise RuntimeError('Wrong fixture environment')
-    sessions()
     state = {'fixture': 'TEST_ONLY_load464', 'scenario': args.scenario,
              'externalAi': 'mock', 'phases': [], 'passed': False}
+    fixture_verified = False
     try:
+        if request('http://mock-ai:8010/healthz')[1].get('fixture') != 'TEST_ONLY_load464':
+            raise RuntimeError('Wrong fixture environment')
+        fixture_verified = True
         mode = args.fault if args.scenario == 'failure' else 'normal'
         request('http://mock-ai:8010/test/control', 'POST', {'mode': mode}, TOKEN)
         for users in args.users:
+            sessions()
             report = phase(users, args.seconds, args.pause, args.scenario)
             report['users'] = users
             state['phases'].append(report)
@@ -198,15 +211,19 @@ def main():
         state['passed'] = bool(state['phases']) and all(
             p['requests'] > 0 and not p['failedRequests'] and not p['failedJourneys']
             for p in state['phases'])
+    except Exception as failure:
+        state['executionFailure'] = type(failure).__name__
+        state['passed'] = False
     finally:
-        try:
-            request('http://mock-ai:8010/test/control', 'POST', {'mode': 'normal'}, TOKEN)
-        except Exception as failure:
-            state['cleanupFailure'] = type(failure).__name__
-            state['passed'] = False
+        if fixture_verified:
+            try:
+                request('http://mock-ai:8010/test/control', 'POST', {'mode': 'normal'}, TOKEN)
+            except Exception as failure:
+                state['cleanupFailure'] = type(failure).__name__
+                state['passed'] = False
         stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-        Path('/results').mkdir(exist_ok=True)
-        Path('/results', stamp + '.json').write_text(json.dumps(state, indent=2))
+        RESULTS.mkdir(exist_ok=True)
+        (RESULTS / (stamp + '.json')).write_text(json.dumps(state, indent=2))
     return 0 if state['passed'] else 1
 
 

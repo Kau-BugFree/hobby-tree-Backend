@@ -52,14 +52,14 @@ def verify(wait_seconds):
         raw = run(COMPOSE + ['exec', '-T', 'postgres', 'psql', '-X', '-v', 'ON_ERROR_STOP=1',
                             '-U', 'load_owner', '-d', 'hobbytree_load464', '-Atc', query], True)
         result = json.loads(raw)
+        stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+        (ROOT / 'results' / (stamp + '-integrity.json')).write_text(
+            json.dumps(result, indent=2), encoding='utf-8')
         if result['fixture'] != 'TEST_ONLY_load464':
             raise ValueError('Wrong fixture marker')
         if any(result[k] for k in ('invalidCompletion', 'missingAnalysis', 'growthMismatch')):
             raise ValueError('Record/analysis/growth invariant failed ' + json.dumps(result))
         if not result['analysisPending'] or time.monotonic() >= deadline:
-            stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-            (ROOT / 'results' / (stamp + '-integrity.json')).write_text(
-                json.dumps(result, indent=2), encoding='utf-8')
             print(json.dumps(result), flush=True)
             return result
         time.sleep(3)

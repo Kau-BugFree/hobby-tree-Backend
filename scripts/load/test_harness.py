@@ -3,8 +3,10 @@ import copy
 import hmac
 import json
 import threading
+import tempfile
 import unittest
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from unittest.mock import patch
 
 import driver
@@ -14,6 +16,64 @@ import speech
 
 
 class HarnessTests(unittest.TestCase):
+    def test_stop_prevents_new_requests_without_counting_http_failure(self):
+        metrics = driver.Metrics()
+        metrics.stop.set()
+        with patch.object(driver, 'request') as request:
+            with self.assertRaises(driver.LoadStopped):
+                metrics.call('detail', '/test', 810001)
+            request.assert_not_called()
+        self.assertEqual(metrics.summary(1)['requests'], 0)
+
+    def test_next_scenario_rejects_successful_http_fallback(self):
+        metrics = driver.Metrics()
+        with patch.object(metrics, 'call', side_effect=[{}, {'status': 'AI_UNAVAILABLE'}]):
+            with self.assertRaisesRegex(RuntimeError, 'AI_UNAVAILABLE'):
+                driver.journey(metrics, 1, 0, 'next')
+
+    def test_setup_failure_is_saved_without_mutating_unverified_fixture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(driver, 'RESULTS', Path(folder)), patch(
+                'sys.argv', ['driver', '--seconds', '1']), patch.object(
+                driver, 'request', return_value=(200, {'fixture': 'wrong'})) as request:
+                self.assertEqual(driver.main(), 1)
+                self.assertEqual(request.call_count, 1)
+            report = json.loads(next(Path(folder).glob('*.json')).read_text())
+            self.assertFalse(report['passed'])
+            self.assertEqual(report['executionFailure'], 'RuntimeError')
+
+    def test_sessions_refreshed_before_every_phase(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(driver, 'RESULTS', Path(folder)), patch(
+                'sys.argv', ['driver', '--users', '1', '2', '--seconds', '1']), patch.object(
+                driver, 'request', return_value=(200, {'fixture': 'TEST_ONLY_load464'})), patch.object(
+                driver, 'sessions') as sessions, patch.object(driver, 'phase', return_value={
+                    'requests': 1, 'failedRequests': 0, 'failedJourneys': 0}):
+                self.assertEqual(driver.main(), 0)
+                self.assertEqual(sessions.call_count, 2)
+
+    def test_integrity_failures_are_saved_before_raise(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'results').mkdir()
+            (root / 'verify.sql').write_text('SELECT fixture')
+            result = {'fixture': 'TEST_ONLY_load464', 'invalidCompletion': 1,
+                      'missingAnalysis': 0, 'growthMismatch': 0, 'analysisPending': 0}
+            with patch.object(manage, 'ROOT', root), patch.object(
+                manage, 'run', return_value=json.dumps(result)):
+                with self.assertRaises(ValueError):
+                    manage.verify(0)
+            self.assertEqual(json.loads(next((root / 'results').glob('*.json')).read_text()), result)
+
+    def test_stt_transport_failure_preserves_result(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(speech, 'RESULTS', Path(folder)), patch.object(speech, 'sessions'), patch.object(
+                speech.OPENER, 'open', side_effect=TimeoutError):
+                self.assertEqual(speech.main(), 1)
+            report = json.loads(next(Path(folder).glob('*.json')).read_text())
+            self.assertEqual(report['executionFailure'], 'TimeoutError')
+            self.assertFalse(report['passed'])
+
     def test_percentiles_and_empty_samples(self):
         self.assertIsNone(driver.percentile([], .95))
         self.assertEqual(driver.percentile(range(1, 101), .95), 95)

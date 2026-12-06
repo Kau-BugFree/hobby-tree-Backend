@@ -11,7 +11,7 @@ JDK 21, Python 3.12 이상, 로컬 Docker Compose가 필요하다. 저장소 루
 Windows는 `./gradlew` 대신 `./gradlew.bat`, `python3` 대신 설치된 Python을 사용한다.
 
 ```sh
-./gradlew bootJar spotlessCheck
+bash ./gradlew bootJar spotlessCheck
 python3 -m unittest discover -s scripts/load -p 'test_*.py' -v
 python3 scripts/load/manage.py up
 python3 scripts/load/manage.py smoke
