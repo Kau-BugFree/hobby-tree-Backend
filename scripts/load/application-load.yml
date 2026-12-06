@@ -1,0 +1,21 @@
+next-activity:
+  ai:
+    enabled: true
+    base-url: http://mock-ai.internal:8010
+    service-token: TEST_ONLY_load464_internal_credential
+    request-timeout: 2s
+item-recommendation:
+  ai:
+    enabled: true
+    base-url: http://mock-ai.internal:8010
+    service-token: TEST_ONLY_load464_internal_credential
+    request-timeout: 2s
+coach:
+  ai:
+    enabled: true
+    base-url: http://mock-ai.internal:8010
+    service-token: TEST_ONLY_load464_internal_credential
+    request-timeout: 2s
+  stt:
+    enabled: true
+    request-timeout: 2s
