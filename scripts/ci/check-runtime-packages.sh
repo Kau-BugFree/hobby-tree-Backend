@@ -1,7 +1,8 @@
 #!/bin/sh
-# Ubuntu Jammy security floors; see docs/security/runtime-review-20261203.md.
+# Ubuntu Jammy security floors; see docs/security/runtime-review-20261211.md.
 # Run during image build and against the built image. Never access AWS or secrets.
 set -eu
+# ECR shadow/ncurses names identify sources; validate installed binary packages below.
 while read -r package minimum; do
     # ECR can report the sqlite3 source package although only libsqlite3-0 is installed.
     # Never install the unused CLI just to satisfy a source-package finding.
@@ -44,4 +45,12 @@ libssh-4 0.9.6-2ubuntu0.22.04.9
 libnghttp2-14 1.43.0-1ubuntu0.5
 libsqlite3-0 3.37.2-2ubuntu0.10
 sqlite3 3.37.2-2ubuntu0.10
+login 1:4.8.1-2ubuntu2.3
+passwd 1:4.8.1-2ubuntu2.3
+libtinfo6 6.3-2ubuntu0.4
+libncurses6 6.3-2ubuntu0.4
+libncursesw6 6.3-2ubuntu0.4
+ncurses-base 6.3-2ubuntu0.4
+ncurses-bin 6.3-2ubuntu0.4
+tar 1.34+dfsg-1ubuntu0.1.22.04.7
 PACKAGES

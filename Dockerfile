@@ -17,7 +17,7 @@ CMD ["sh", "/workspace/auth-test-entrypoint.sh"]
 
 FROM eclipse-temurin:21-jre-jammy@sha256:3338ccbb726990839ce18c0e77caab082a34175fd11cc78bb860a4187f10bf38 AS runtime
 COPY --chmod=0555 scripts/ci/check-runtime-packages.sh /usr/local/lib/hobbytree/check-runtime-packages.sh
-# USN-8974-1 (PCRE2), USN-8996-1 (APT), USN-9006-1 (Perl), USN-9511-1 (SQLite).
+# Security floors and vendor references: docs/security/runtime-review-20261211.md.
 # Keep the pinned JRE; refresh affected OS packages and fail closed below fixed versions.
 # Disable retries while bootstrapping the APT fix (CVE-2026-109518).
 # The pinned image already has CA roots. Use Ubuntu's Azure mirror over authenticated HTTPS.
@@ -34,6 +34,7 @@ RUN test -s /etc/ssl/certs/ca-certificates.crt \
         libc6 libc-bin locales libssl3 openssl \
         libkrb5-3 libkrb5support0 libgssapi-krb5-2 libk5crypto3 libexpat1 \
         libsasl2-2 libsasl2-modules-db libssh-4 libnghttp2-14 libsqlite3-0 sqlite3 \
+        login passwd libtinfo6 libncurses6 libncursesw6 ncurses-base ncurses-bin tar \
     && /usr/local/lib/hobbytree/check-runtime-packages.sh \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 hobbytree \
