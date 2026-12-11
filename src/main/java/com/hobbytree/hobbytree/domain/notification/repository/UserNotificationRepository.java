@@ -43,10 +43,5 @@ public interface UserNotificationRepository extends JpaRepository<UserNotificati
 
   long countByUser_UserIdAndReadAtIsNull(Long userId);
 
-  // #470: one TREE_GROWTH per tree and stage. The stage only exists inside the generated
-  // message, so the exact message is the key (it is built deterministically from it).
-  boolean existsByUser_UserIdAndNotificationTypeAndRelatedUserHobby_UserHobbyIdAndMessage(
-      Long userId, String notificationType, Long userHobbyId, String message);
-
   Optional<UserNotification> findByNotificationIdAndUser_UserId(Long notificationId, Long userId);
 }

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import com.hobbytree.hobbytree.domain.activity.repository.ActivityCompletionReceiptRepository;
 import com.hobbytree.hobbytree.domain.experience.service.ExperienceAttendanceService;
 import com.hobbytree.hobbytree.domain.nextactivity.service.NextActivityFeedbackAnalysisScheduler;
+import com.hobbytree.hobbytree.domain.notification.repository.ActivityNotificationWriter;
 import com.hobbytree.hobbytree.support.IntegrationTestSupport;
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -31,6 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
 @TestPropertySource(properties = "spring.jpa.open-in-view=false")
 class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
   @MockitoSpyBean private ActivityCompletionReceiptRepository receipts;
+  @MockitoSpyBean private ActivityNotificationWriter notificationWriter;
   @Autowired private ExperienceAttendanceService attendances;
   // Replaces the real @Scheduled bean with a no-op: queuesNextActivityFeedbackAnalysisExactlyOnce
   // EvenOnReplay asserts a freshly-queued row is still untouched, and only removing the bean from
@@ -202,6 +204,83 @@ class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
     assertThat(notifications(f))
         .extracting(r -> r.get("notification_type"))
         .containsExactly("ACTIVITY_COMPLETED", "ACTIVITY_COMPLETED");
+  }
+
+  // #470: a notification write failure must not undo the completion. The stub runs a real failing
+  // statement on the request's own connection, which aborts the Postgres transaction - so the
+  // completion only commits if the notification savepoint was actually rolled back.
+  @Test
+  void notificationWriteFailureKeepsCompletionGrowthAndReceipt() throws Exception {
+    var f = fixture(2);
+    seedCredits(f, 1);
+    ready(f);
+    doAnswer(
+            invocation -> {
+              jdbc.queryForObject("SELECT 1/0", Integer.class);
+              return false;
+            })
+        .when(notificationWriter)
+        .growthAlreadyNotified(anyLong(), anyLong(), anyString());
+    var request = body("COMPLETED", 2);
+    var response = complete(f, request);
+    assertThat(response.statusCode()).isEqualTo(200);
+    var growth = result(response).path("growth");
+    assertThat(growth.path("growthApplied").asBoolean()).isTrue();
+    assertThat(growth.path("stageChanged").asBoolean()).isTrue();
+    assertThat(notifications(f)).isEmpty();
+    assertThat(row(f).get("activity_status")).isEqualTo("COMPLETED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT current_stage_number FROM user_hobbies WHERE user_hobby_id=?",
+                Integer.class,
+                f.tree()))
+        .isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM activity_completion_receipts WHERE record_id=?",
+                Integer.class,
+                f.record()))
+        .isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM activity_record_feedback_analysis WHERE record_id=?",
+                Integer.class,
+                f.record()))
+        .isEqualTo(1);
+    // The replay still returns the committed result and does not retry the notification.
+    doCallRealMethod()
+        .when(notificationWriter)
+        .growthAlreadyNotified(anyLong(), anyLong(), anyString());
+    assertThat(complete(f, request).body()).isEqualTo(response.body());
+    assertThat(notifications(f)).isEmpty();
+  }
+
+  // #470: the same failure boundary protects API-39 attendance.
+  @Test
+  void notificationWriteFailureKeepsConfirmedAttendance() throws Exception {
+    var f = fixture(3);
+    long reservation = reservation(f);
+    doAnswer(
+            invocation -> {
+              jdbc.queryForObject("SELECT 1/0", Integer.class);
+              return null;
+            })
+        .when(notificationWriter)
+        .insert(anyLong(), anyString(), anyString(), anyString(), anyLong(), any());
+    attendances.applyAttendance(f.owner(), reservation, f.tree());
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT reservation_status FROM experience_reservations WHERE reservation_id=?",
+                String.class,
+                reservation))
+        .isEqualTo("ATTENDED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM activity_growth_contributions WHERE user_hobby_id=?",
+                Integer.class,
+                f.tree()))
+        .isEqualTo(1);
+    assertThat(notifications(f)).isEmpty();
   }
 
   // #470: a confirmed class attendance (API-39) is a COMPLETED ending of the linked activity.

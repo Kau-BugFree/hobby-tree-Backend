@@ -57,33 +57,6 @@ public class UserNotification {
   @Column(name = "read_at", nullable = true)
   private Instant readAt;
 
-  // #470: the tree link makes API-44 point the notification at the tree (USER_HOBBY), the same
-  // tree-first rule it already applies; the activity link is kept for context only.
-  public static UserNotification activityCompleted(
-      User user, UserHobby tree, Activity activity, String title, String message) {
-    var notification = of(user, NotificationType.ACTIVITY_COMPLETED, title, message);
-    notification.relatedUserHobby = tree;
-    notification.relatedActivity = activity;
-    return notification;
-  }
-
-  public static UserNotification treeGrowth(
-      User user, UserHobby tree, String title, String message) {
-    var notification = of(user, NotificationType.TREE_GROWTH, title, message);
-    notification.relatedUserHobby = tree;
-    return notification;
-  }
-
-  private static UserNotification of(
-      User user, NotificationType type, String title, String message) {
-    var notification = new UserNotification();
-    notification.user = user;
-    notification.notificationType = type.name();
-    notification.title = title;
-    notification.message = message;
-    return notification;
-  }
-
   // API-45: idempotent, keeps the first readAt on repeat requests ("이미 읽었으면 최초 readAt을 유지").
   public void markRead(Instant now) {
     if (this.readAt == null) this.readAt = now;
