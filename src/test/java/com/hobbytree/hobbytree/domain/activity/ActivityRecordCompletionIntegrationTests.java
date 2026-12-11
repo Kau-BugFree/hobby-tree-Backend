@@ -99,6 +99,124 @@ class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
     assertThat(rows.getFirst().get("attempts")).isEqualTo(0);
   }
 
+  // #470: a COMPLETED ending without a stage change creates exactly one ACTIVITY_COMPLETED
+  // notification, linked to the tree and activity, and a replay never adds a second one.
+  @Test
+  void completionCreatesOneActivityCompletedNotificationEvenOnReplay() throws Exception {
+    var f = fixture(3);
+    ready(f);
+    var request = body("COMPLETED", 2);
+    assertThat(complete(f, request).statusCode()).isEqualTo(200);
+    assertThat(complete(f, request).statusCode()).isEqualTo(200); // same request, replayed
+    var rows = notifications(f);
+    assertThat(rows).hasSize(1);
+    var row = rows.getFirst();
+    assertThat(row.get("notification_type")).isEqualTo("ACTIVITY_COMPLETED");
+    assertThat(row.get("title")).isEqualTo("활동을 완료했어요");
+    assertThat(row.get("message")).isEqualTo("TEST ONLY original을(를) 완료했어요.");
+    assertThat(((Number) row.get("related_user_hobby_id")).longValue()).isEqualTo(f.tree());
+    assertThat(((Number) row.get("related_activity_id")).longValue()).isEqualTo(f.activity());
+    assertThat(row.get("read_at")).isNull();
+
+    // API-44 reads the lazy tree link outside the completion transaction (open-in-view=false).
+    var list = result(get(f, "/api/v1/notifications"));
+    assertThat(list.path("unreadCount").asLong()).isEqualTo(1);
+    var item = list.path("items").get(0);
+    assertThat(item.path("type").asText()).isEqualTo("ACTIVITY_COMPLETED");
+    assertThat(item.path("target").path("type").asText()).isEqualTo("USER_HOBBY");
+    assertThat(item.path("target").path("id").asLong()).isEqualTo(f.tree());
+    assertThat(result(get(f, "/api/v1/notifications?type=ACTIVITY_COMPLETED")).path("items").size())
+        .isEqualTo(1);
+  }
+
+  // #470: when the completion raises the stage, only the growth notification is created.
+  @Test
+  void stageRaisingCompletionCreatesOnlyTreeGrowthNotification() throws Exception {
+    var f = fixture(2);
+    seedCredits(f, 1);
+    ready(f);
+    assertThat(
+            result(complete(f, body("COMPLETED", 2)))
+                .path("growth")
+                .path("stageChanged")
+                .asBoolean())
+        .isTrue();
+    var rows = notifications(f);
+    assertThat(rows).hasSize(1);
+    var row = rows.getFirst();
+    assertThat(row.get("notification_type")).isEqualTo("TREE_GROWTH");
+    assertThat(row.get("title")).isEqualTo("나무가 자랐어요");
+    assertThat(row.get("message")).isEqualTo("TEST ONLY record29 나무가 1단계가 되었어요.");
+    assertThat(((Number) row.get("related_user_hobby_id")).longValue()).isEqualTo(f.tree());
+    assertThat(row.get("related_activity_id")).isNull();
+  }
+
+  // #470: a stage already announced once (then lost through API-50 deletion and reached again)
+  // is not announced twice; that completion gets a plain completion notification instead.
+  @Test
+  void alreadyAnnouncedStageFallsBackToActivityCompletedNotification() throws Exception {
+    var f = fixture(2);
+    seedCredits(f, 1);
+    jdbc.update(
+        "INSERT INTO user_notifications(user_id,notification_type,title,message,related_user_hobby_id) VALUES(?,'TREE_GROWTH','나무가 자랐어요','TEST ONLY record29 나무가 1단계가 되었어요.',?)",
+        f.owner(),
+        f.tree());
+    ready(f);
+    assertThat(
+            result(complete(f, body("COMPLETED", 2)))
+                .path("growth")
+                .path("stageChanged")
+                .asBoolean())
+        .isTrue();
+    assertThat(notifications(f))
+        .extracting(r -> r.get("notification_type"))
+        .containsExactly("TREE_GROWTH", "ACTIVITY_COMPLETED");
+  }
+
+  // #470: PARTIAL and NOT_DONE endings create no notification.
+  @Test
+  void partialAndNotDoneEndingsCreateNoNotification() throws Exception {
+    var partial = fixture(3);
+    assertThat(progress(partial, List.of(partial.first()), 1).statusCode()).isEqualTo(200);
+    assertThat(complete(partial, body("PARTIAL", 2)).statusCode()).isEqualTo(200);
+    var notDone = attempt(partial, true);
+    assertThat(complete(notDone, body("NOT_DONE", 1)).statusCode()).isEqualTo(200);
+    assertThat(notifications(partial)).isEmpty();
+  }
+
+  // #470: completing the same activity again is a new completion record, so it gets its own
+  // notification even though it gives no new growth.
+  @Test
+  void repeatedCompletionOfSameActivityCreatesANotificationPerRecord() throws Exception {
+    var f = fixture(3);
+    ready(f);
+    complete(f, body("COMPLETED", 2));
+    var repeated = attempt(f, false);
+    ready(repeated);
+    assertThat(
+            result(complete(repeated, body("COMPLETED", 2)))
+                .path("growth")
+                .path("growthApplied")
+                .asBoolean())
+        .isFalse();
+    assertThat(notifications(f))
+        .extracting(r -> r.get("notification_type"))
+        .containsExactly("ACTIVITY_COMPLETED", "ACTIVITY_COMPLETED");
+  }
+
+  // #470: a confirmed class attendance (API-39) is a COMPLETED ending of the linked activity.
+  @Test
+  void confirmedAttendanceCreatesActivityCompletedNotification() throws Exception {
+    var f = fixture(3);
+    attendances.applyAttendance(f.owner(), reservation(f), f.tree());
+    var rows = notifications(f);
+    assertThat(rows).hasSize(1);
+    assertThat(rows.getFirst().get("notification_type")).isEqualTo("ACTIVITY_COMPLETED");
+    assertThat(rows.getFirst().get("message")).isEqualTo("TEST ONLY original을(를) 완료했어요.");
+    assertThat(((Number) rows.getFirst().get("related_activity_id")).longValue())
+        .isEqualTo(f.activity());
+  }
+
   @Test
   void usesConfiguredThresholdAndKeepsBucketBasedTreeReadsConsistent() throws Exception {
     var f = fixture(2);
@@ -623,9 +741,13 @@ class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
         .save(anyLong(), anyString(), anyString());
     assertThat(complete(f, body("COMPLETED", 2)).statusCode()).isEqualTo(500);
     assertThat(state(f)).isEqualTo(before);
+    assertThat(notifications(f)).isEmpty(); // #470: rolled back with the completion
     doCallRealMethod().when(receipts).save(anyLong(), anyString(), anyString());
     var retried = result(complete(f, body("COMPLETED", 2)));
     assertThat(retried.path("growth").path("currentStageNumber").asInt()).isEqualTo(1);
+    assertThat(notifications(f))
+        .extracting(r -> r.get("notification_type"))
+        .containsExactly("TREE_GROWTH");
   }
 
   @Test
@@ -683,6 +805,11 @@ class ActivityRecordCompletionIntegrationTests extends IntegrationTestSupport {
     var before = ((java.sql.Timestamp) row(f).get("updated_at")).toInstant();
     assertThat(Instant.parse(result(complete(f, body("COMPLETED", 2))).path("finishedAt").asText()))
         .isEqualTo(before.plusNanos(1000));
+  }
+
+  private List<Map<String, Object>> notifications(Fixture f) {
+    return jdbc.queryForList(
+        "SELECT * FROM user_notifications WHERE user_id=? ORDER BY notification_id", f.owner());
   }
 
   private Map<String, Object> row(Fixture f) {
