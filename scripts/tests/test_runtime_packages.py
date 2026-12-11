@@ -32,7 +32,11 @@ class RuntimePackageTests(unittest.TestCase):
                 'libsasl2-2': '2.1.27+dfsg2-3ubuntu1.4',
                 'libsasl2-modules-db': '2.1.27+dfsg2-3ubuntu1.4',
                 'libssh-4': '0.9.6-2ubuntu0.22.04.9', 'libnghttp2-14': '1.43.0-1ubuntu0.5',
-                'libsqlite3-0': '3.37.2-2ubuntu0.10', 'sqlite3': '3.37.2-2ubuntu0.10'})
+                'libsqlite3-0': '3.37.2-2ubuntu0.10', 'sqlite3': '3.37.2-2ubuntu0.10',
+                'login': '1:4.8.1-2ubuntu2.3', 'passwd': '1:4.8.1-2ubuntu2.3',
+                'libtinfo6': '6.3-2ubuntu0.4', 'libncurses6': '6.3-2ubuntu0.4',
+                'libncursesw6': '6.3-2ubuntu0.4', 'ncurses-base': '6.3-2ubuntu0.4',
+                'ncurses-bin': '6.3-2ubuntu0.4', 'tar': '1.34+dfsg-1ubuntu0.1.22.04.7'})
         query = self.directory / 'dpkg-query'
         query.write_text('''#!/usr/bin/env python3
 import json, os, sys
@@ -53,7 +57,7 @@ print(value)
     def test_exact_security_floors_pass(self):
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(result.stdout.splitlines()), 20)
+        self.assertEqual(len(result.stdout.splitlines()), 28)
 
     def test_patched_libc_does_not_hide_stale_locales_or_openssl(self):
         # Reproduce the failed ECR image: the libc floor alone was insufficient.
@@ -83,6 +87,23 @@ print(value)
         self.assertIn('sqlite3 absent (optional CLI)', result.stdout)
         self.assertNotEqual(self.run_guard({'sqlite3': None, 'libsqlite3-0': None}).returncode, 0)
         self.assertNotEqual(self.run_guard({'sqlite3': 'config-files 3.37.2-2ubuntu0.10'}).returncode, 0)
+
+    def test_rejected_image_shadow_ncurses_and_tar_versions_fail_independently(self):
+        # Actual versions from the rejected 1781677 image. Upgrading one binary
+        # must not hide stale siblings or ECR's source-package finding.
+        rejected = {'login': '1:4.8.1-2ubuntu2.2', 'passwd': '1:4.8.1-2ubuntu2.2',
+                    'libtinfo6': '6.3-2ubuntu0.3', 'libncurses6': '6.3-2ubuntu0.3',
+                    'libncursesw6': '6.3-2ubuntu0.3', 'ncurses-base': '6.3-2ubuntu0.3',
+                    'ncurses-bin': '6.3-2ubuntu0.3', 'tar': '1.34+dfsg-1ubuntu0.1.22.04.6'}
+        for package, version in rejected.items():
+            with self.subTest(package=package):
+                result = self.run_guard({package: 'installed ' + version})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('RUNTIME_PACKAGE_REJECTED ' + package, result.stderr)
+
+    def test_shadow_epoch_is_not_discarded(self):
+        self.assertNotEqual(self.run_guard({'login': 'installed 4.8.1-2ubuntu2.3'}).returncode, 0)
+        self.assertEqual(self.run_guard({'login': 'installed 1:4.8.1-2ubuntu2.4'}).returncode, 0)
 
     def test_lower_missing_and_unconfigured_packages_fail(self):
         for package in self.versions:
