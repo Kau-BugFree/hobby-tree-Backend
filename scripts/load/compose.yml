@@ -1,0 +1,92 @@
+# Local synthetic workload only. No host ports, AWS credentials or external network.
+name: ht-load464
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:3540c0362c809df084ffac0ae69fe794515f9de92692f02178bcdce0ef0302ac
+    environment:
+      POSTGRES_DB: hobbytree_load464
+      POSTGRES_USER: load_owner
+      POSTGRES_PASSWORD: TEST_ONLY_load464_owner
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - load_db:/var/lib/postgresql/data
+      - ../../src/main/resources/db/migration:/migrations:ro
+      - ./init.sh:/docker-entrypoint-initdb.d/10-load.sh:ro
+      - ./seed.sql:/fixture/seed.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'PGPASSWORD=TEST_ONLY_load464_app psql -h 127.0.0.1 -U load_app -d hobbytree_load464 -Atc "SELECT marker FROM load_fixture_marker" | grep -qx TEST_ONLY_load464']
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    mem_limit: 512m
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: [redis-server, --save, '', --appendonly, 'no']
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    mem_limit: 128m
+  mock-ai:
+    image: python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
+    command: [python, -B, /tools/mock_ai.py]
+    volumes: ['./:/tools:ro']
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 128m
+    networks:
+      default:
+        aliases: [mock-ai.internal]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/healthz', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  backend:
+    image: hobbytree/load464-backend:local
+    build:
+      context: ../..
+      dockerfile: scripts/load/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/hobbytree_load464
+      DB_USERNAME: load_app
+      DB_PASSWORD: TEST_ONLY_load464_app
+      REDIS_HOST: redis
+      REDIS_PORT: '6379'
+      JWT_SECRET: VEVTVF9PTkxZX2xvYWQ0NjRfaXNvbGF0ZWRfa2V5X25ldmVyX3VzZV9mb3JfcmVhbF9hdXRoXzAxMjM0NTY3ODk=
+      KAKAO_APP_ID: '464'
+      GOOGLE_CLIENT_ID: TEST_ONLY
+      SPRING_FLYWAY_ENABLED: 'false'
+      SPRING_JPA_SHOW_SQL: 'false'
+      SPRING_JPA_OPEN_IN_VIEW: 'false'
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '8'
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/fixture/application-load.yml
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx512m -XX:ActiveProcessorCount=2
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      mock-ai: {condition: service_healthy}
+    read_only: true
+    volumes: ['./application-load.yml:/fixture/application-load.yml:ro']
+    tmpfs: [/tmp]
+    mem_limit: 1g
+    healthcheck:
+      test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; cat <&3 | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 90s
+  driver:
+    image: python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
+    profiles: [tools]
+    entrypoint: [python, -B, /tools/driver.py]
+    volumes: ['./:/tools:ro', './results:/results']
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 256m
+networks:
+  default:
+    internal: true
+volumes:
+  load_db:

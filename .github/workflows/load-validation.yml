@@ -1,0 +1,53 @@
+name: Local load harness validation
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - scripts/load/**
+      - .github/workflows/load-validation.yml
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Unit contracts and latest application JAR
+        run: |
+          python3 -m unittest discover -s scripts/load -p 'test_*.py' -v
+          chmod +x gradlew
+          ./gradlew --no-daemon --max-workers=2 bootJar spotlessCheck
+      - name: Local isolated startup and completion replay
+        run: |
+          python3 scripts/load/manage.py up
+          python3 scripts/load/manage.py smoke
+      - name: Short concurrency and product contract checks
+        run: |
+          python3 scripts/load/manage.py run --users 1 5 --seconds 2 --pause 1
+          python3 scripts/load/manage.py run --scenario items --users 2 --seconds 1 --pause 3.1
+          python3 scripts/load/manage.py speech
+          python3 scripts/load/manage.py run --scenario failure --users 2 --seconds 1
+          python3 scripts/load/manage.py verify
+      - name: Fixture resource sample
+        if: always()
+        run: python3 scripts/load/manage.py stats
+      - name: Preserve fixture logs
+        if: always()
+        run: docker compose -p ht-load464 -f scripts/load/compose.yml logs --no-color > scripts/load/results/containers.log
+      - name: Retain aggregate results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: local-load-harness-results
+          path: scripts/load/results/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Remove this fixture only
+        if: always()
+        run: python3 scripts/load/manage.py down
