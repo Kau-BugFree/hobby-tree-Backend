@@ -13,6 +13,7 @@ import com.hobbytree.hobbytree.domain.auth.exception.AuthException;
 import com.hobbytree.hobbytree.domain.hobby.dto.ApiStageNumber;
 import com.hobbytree.hobbytree.domain.nextactivity.entity.ActivityRecordFeedbackAnalysis;
 import com.hobbytree.hobbytree.domain.nextactivity.repository.ActivityRecordFeedbackAnalysisRepository;
+import com.hobbytree.hobbytree.domain.notification.service.ActivityNotificationService;
 import com.hobbytree.hobbytree.domain.tree.code.TreeErrorCode;
 import com.hobbytree.hobbytree.domain.tree.entity.TreeStatus;
 import com.hobbytree.hobbytree.domain.tree.entity.UserHobby;
@@ -38,6 +39,7 @@ public class ActivityRecordCompletionService {
   private final ActivityRecordSnapshotRepository snapshots;
   private final ActivityCompletionReceiptRepository receipts;
   private final ActivityRecordFeedbackAnalysisRepository feedbackAnalyses;
+  private final ActivityNotificationService activityNotifications;
   private final ObjectMapper mapper;
   private final Clock clock;
 
@@ -139,6 +141,11 @@ public class ActivityRecordCompletionService {
     // the only completion path reached once per record (the receipt-replay branch above returns
     // earlier), so retries of the same completion request never queue a duplicate.
     feedbackAnalyses.save(ActivityRecordFeedbackAnalysis.pending(recordId, clock.instant()));
+    // #470: same once-per-record position as the analysis queue above, so a replay never adds a
+    // second notification. PARTIAL/NOT_DONE endings create none.
+    if (completed)
+      activityNotifications.recordCompletion(
+          user, tree, record.activityId(), snapshot.title(), stageChanged);
     return response;
   }
 
