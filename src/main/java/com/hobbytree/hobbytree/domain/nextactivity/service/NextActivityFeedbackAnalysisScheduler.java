@@ -1,31 +1,32 @@
 package com.hobbytree.hobbytree.domain.nextactivity.service;
 
-import com.hobbytree.hobbytree.domain.nextactivity.entity.ActivityRecordFeedbackAnalysis;
+import com.hobbytree.hobbytree.domain.nextactivity.config.NextActivityFeedbackAnalysisProperties;
 import com.hobbytree.hobbytree.domain.nextactivity.repository.ActivityRecordFeedbackAnalysisRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-// #388: completion must not wait on the AI, so this picks up what ActivityRecordCompletionService
-// queued. Runs every minute - unlike the once-daily cleanup schedulers, a user revisiting their
-// tree soon after finishing an activity benefits from this landing quickly, not at 4am UTC.
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class NextActivityFeedbackAnalysisScheduler {
   private final ActivityRecordFeedbackAnalysisRepository analyses;
   private final NextActivityFeedbackAnalysisService service;
+  private final NextActivityFeedbackAnalysisProperties properties;
 
-  @Scheduled(fixedDelay = 60_000)
+  @Scheduled(
+      fixedDelayString = "${next-activity.feedback-analysis.poll-delay-ms:1000}",
+      scheduler = "nextActivityFeedbackTaskScheduler")
   public void analyzePending() {
-    var due = analyses.findDueForAnalysis();
-    for (ActivityRecordFeedbackAnalysis analysis : due) {
+    // Fetch IDs only, then claim immediately before each call. Do not pre-claim a queued batch:
+    // slow preceding requests must not consume another record's lease before its HTTP call.
+    for (Long recordId : analyses.findDueRecordIds(properties.batchSize())) {
+      if (Thread.currentThread().isInterrupted()) return;
       try {
-        service.analyzeOne(analysis.getRecordId());
+        service.analyzeOne(recordId);
       } catch (RuntimeException e) {
-        log.error(
-            "Unexpected failure analyzing record feedback: recordId={}", analysis.getRecordId(), e);
+        log.error("Unexpected failure analyzing record feedback: recordId={}", recordId, e);
       }
     }
   }
