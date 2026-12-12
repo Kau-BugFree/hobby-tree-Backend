@@ -36,6 +36,8 @@ class RuntimePackageTests(unittest.TestCase):
                 'login': '1:4.8.1-2ubuntu2.3', 'passwd': '1:4.8.1-2ubuntu2.3',
                 'libtinfo6': '6.3-2ubuntu0.4', 'libncurses6': '6.3-2ubuntu0.4',
                 'libncursesw6': '6.3-2ubuntu0.4', 'ncurses-base': '6.3-2ubuntu0.4',
+                'gcc-12-base': '12.3.0-1ubuntu1~22.04.4', 'libgcc-s1': '12.3.0-1ubuntu1~22.04.4',
+                'libstdc++6': '12.3.0-1ubuntu1~22.04.4',
                 'ncurses-bin': '6.3-2ubuntu0.4', 'tar': '1.34+dfsg-1ubuntu0.1.22.04.7'})
         query = self.directory / 'dpkg-query'
         query.write_text('''#!/usr/bin/env python3
@@ -57,7 +59,7 @@ print(value)
     def test_exact_security_floors_pass(self):
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(result.stdout.splitlines()), 28)
+        self.assertEqual(len(result.stdout.splitlines()), len(self.versions))
 
     def test_patched_libc_does_not_hide_stale_locales_or_openssl(self):
         # Reproduce the failed ECR image: the libc floor alone was insufficient.
