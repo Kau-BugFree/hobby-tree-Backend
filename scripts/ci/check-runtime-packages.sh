@@ -52,5 +52,8 @@ libncurses6 6.3-2ubuntu0.4
 libncursesw6 6.3-2ubuntu0.4
 ncurses-base 6.3-2ubuntu0.4
 ncurses-bin 6.3-2ubuntu0.4
+gcc-12-base 12.3.0-1ubuntu1~22.04.4
+libgcc-s1 12.3.0-1ubuntu1~22.04.4
+libstdc++6 12.3.0-1ubuntu1~22.04.4
 tar 1.34+dfsg-1ubuntu0.1.22.04.7
 PACKAGES

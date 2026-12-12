@@ -34,6 +34,7 @@ RUN test -s /etc/ssl/certs/ca-certificates.crt \
         libc6 libc-bin locales libssl3 openssl \
         libkrb5-3 libkrb5support0 libgssapi-krb5-2 libk5crypto3 libexpat1 \
         libsasl2-2 libsasl2-modules-db libssh-4 libnghttp2-14 libsqlite3-0 sqlite3 \
+        gcc-12-base libgcc-s1 libstdc++6 \
         login passwd libtinfo6 libncurses6 libncursesw6 ncurses-base ncurses-bin tar \
     && /usr/local/lib/hobbytree/check-runtime-packages.sh \
     && rm -rf /var/lib/apt/lists/* \
