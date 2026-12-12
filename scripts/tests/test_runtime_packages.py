@@ -59,7 +59,7 @@ print(value)
     def test_exact_security_floors_pass(self):
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(result.stdout.splitlines()), 28)
+        self.assertEqual(len(result.stdout.splitlines()), len(self.versions))
 
     def test_patched_libc_does_not_hide_stale_locales_or_openssl(self):
         # Reproduce the failed ECR image: the libc floor alone was insufficient.
