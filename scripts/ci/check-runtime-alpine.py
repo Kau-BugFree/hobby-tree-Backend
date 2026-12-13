@@ -63,7 +63,7 @@ def validate_packages(floors, packages):
 
 
 
-NATIVE_LOCK_HASHES = {'source-lock.json': 'f6c25f56f06935bee92bb675a273dba3e8268db08e49c2a31df3dd167b1f9db2', 'curl-source-lock.json': '6c1fdd835fee80e497a217e47164f6bcf3de03d78e30e117567f02b0e0afc953', 'backport-adjustment.json': '5581bb5fd6914d3463aff1bc1abf0c38c8474e7e685ac86590bcac91c6c09e4f', 'SHA256SUMS': '353582e107b13ee272ef57cb2e8be4334d5a40a5668a8761062d27bb73af8e25'}
+NATIVE_LOCK_HASHES = {'source-lock.json': '95f683b4094471c87b84d1a189ccabc7cb4abf137005e2f35f7191eeb779267a', 'curl-source-lock.json': '51cf3bd71f70b4d060b47d4c3cf6e5ad42a907fa3515ae421586143f7681b257', 'backport-adjustment.json': 'fa0dc3bf2a5fdb3ba9534863a5f1370ce9e78e9bf5cfaf11117855ba1ff8593f', 'SHA256SUMS': '353582e107b13ee272ef57cb2e8be4334d5a40a5668a8761062d27bb73af8e25'}
 
 
 def validate_native(base=Path('/usr/share/hobbytree/native-security'), files=None):

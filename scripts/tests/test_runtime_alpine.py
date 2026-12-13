@@ -55,6 +55,13 @@ class NativeProvenanceTests(unittest.TestCase):
             records.append(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + name)
         (self.base / 'BINARY-SHA256SUMS').write_text('\n'.join(records))
 
+    def test_git_source_locks_are_lf_and_match_runtime_guard(self):
+        for name, digest in G.NATIVE_LOCK_HASHES.items():
+            raw = (ROOT / 'scripts/security/native' / name).read_bytes()
+            with self.subTest(name=name):
+                self.assertNotIn(b'\r', raw)
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), digest)
+
     def test_tampered_source_provenance_rejected(self):
         G.validate_native(self.base, self.targets)
         (self.base / 'source-lock.json').write_text('{}')
