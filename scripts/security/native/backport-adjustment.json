@@ -1,0 +1,6 @@
+{
+  "original": "CVE-2026-141596.patch",
+  "adjusted": "CVE-2026-141596-release-context.patch",
+  "sha256": "ad4c2482c66c4e6fb08ed1e981f9375728aa378d81afc18fa6095606b6cefd2f",
+  "reason": "Only remove unrelated master-only test_misc_xml_declaration_handler_suspension registration from patch context; all fix and new regression test code unchanged."
+}

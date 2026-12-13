@@ -15,32 +15,32 @@ RUN ./gradlew --no-daemon --max-workers=2 test
 COPY --chmod=0555 scripts/ci/auth-test-entrypoint.sh /workspace/auth-test-entrypoint.sh
 CMD ["sh", "/workspace/auth-test-entrypoint.sh"]
 
-FROM eclipse-temurin:21-jre-jammy@sha256:3338ccbb726990839ce18c0e77caab082a34175fd11cc78bb860a4187f10bf38 AS runtime
+FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70 AS runtime-packages
+# Official signed release packages; GnuPG was used only to install the pinned JRE.
+RUN apk upgrade --no-cache && apk add --no-cache curl ca-certificates python3 \
+    && apk del gnupg && ! command -v gpg
+
+# Native backports are built/tested separately; no compilers enter the runtime.
+FROM runtime-packages AS native-security
+USER root
+RUN apk add --no-cache build-base cmake ninja patch xz bash perl openssl-dev zlib-dev
+COPY scripts/security/native /src
+RUN sh /src/fetch.sh
+RUN --network=none sh /src/build.sh
+
+FROM runtime-packages AS runtime
+COPY --from=native-security /artifact/files/curl /usr/bin/curl
+COPY --from=native-security /artifact/files/libcurl.so.4.8.0 /usr/lib/libcurl.so.4.8.0
+COPY --from=native-security /artifact/files/libexpat.so.1.14.0 /usr/lib/libexpat.so.1.14.0
+COPY --from=native-security /artifact/provenance /usr/share/hobbytree/native-security
 COPY --chmod=0555 scripts/ci/check-runtime-packages.sh /usr/local/lib/hobbytree/check-runtime-packages.sh
-# Security floors and vendor references: docs/security/runtime-review-20261213.md.
-# Keep the pinned JRE; refresh affected OS packages and fail closed below fixed versions.
-# Disable retries while bootstrapping the APT fix (CVE-2026-109518).
-# The pinned image already has CA roots. Use Ubuntu's Azure mirror over authenticated HTTPS.
-RUN test -s /etc/ssl/certs/ca-certificates.crt \
-    && sed -i \
-        -e 's|http://archive\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
-        -e 's|http://security\.ubuntu\.com/ubuntu|https://azure.archive.ubuntu.com/ubuntu|g' \
-        -e 's|http://ports\.ubuntu\.com/ubuntu-ports|https://ports.ubuntu.com/ubuntu-ports|g' \
-        /etc/apt/sources.list \
-    && apt-get -o Acquire::Retries=0 --error-on=any update \
-    && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0 libpcre2-8-0 perl-base \
-    && apt-get -o Acquire::Retries=0 install -y --no-install-recommends curl ca-certificates python3 \
-    && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade \
-        libc6 libc-bin locales libssl3 openssl \
-        libkrb5-3 libkrb5support0 libgssapi-krb5-2 libk5crypto3 libexpat1 \
-        libsasl2-2 libsasl2-modules-db libssh-4 libnghttp2-14 libsqlite3-0 sqlite3 \
-        gcc-12-base libgcc-s1 libstdc++6 \
-        python3.10 python3.10-minimal libpython3.10-minimal libpython3.10-stdlib \
-        login passwd libtinfo6 libncurses6 libncursesw6 ncurses-base ncurses-bin tar \
+COPY --chmod=0444 scripts/ci/check-runtime-alpine.py /usr/local/lib/hobbytree/check-runtime-alpine.py
+COPY --chmod=0444 scripts/ci/runtime-packages-alpine.json /usr/local/lib/hobbytree/runtime-packages-alpine.json
+COPY --from=native-security /artifact/tests/aligned-new-test /tmp/aligned-new-test
+RUN /tmp/aligned-new-test && rm /tmp/aligned-new-test \
     && /usr/local/lib/hobbytree/check-runtime-packages.sh \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd --gid 10001 hobbytree \
-    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin hobbytree
+    && addgroup -g 10001 hobbytree \
+    && adduser -D -H -u 10001 -G hobbytree -s /sbin/nologin hobbytree
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /tmp/hobbytree.jar /app/hobbytree.jar
 COPY --chmod=0555 scripts/docker-entrypoint.sh /app/docker-entrypoint.sh

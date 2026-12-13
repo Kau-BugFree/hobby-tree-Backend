@@ -16,6 +16,16 @@ scripts/**
 !scripts/ci/
 !scripts/ci/auth-test-entrypoint.sh
 !scripts/ci/check-runtime-packages.sh
+!scripts/ci/check-runtime-alpine.py
+!scripts/ci/runtime-packages-alpine.json
+!scripts/security/
+!scripts/security/native/
+!scripts/security/native/*.patch
+!scripts/security/native/*.json
+!scripts/security/native/SHA256SUMS
+!scripts/security/native/build.sh
+!scripts/security/native/fetch.sh
+!scripts/security/native/aligned-new-test.cpp
 !deploy/
 deploy/**
 !deploy/main-release/

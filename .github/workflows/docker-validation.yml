@@ -81,6 +81,14 @@ jobs:
       - name: Compare the built image revision and packaged migrations to Git
         run: python3 scripts/ci/release-manifest.py check-ci-image
 
+      - name: Alpine runtime package and JRE rejection regressions
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,size=64m \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/workspace,readonly" \
+            --entrypoint python3 "$BACKEND_IMAGE" -B -m unittest discover \
+            -s /workspace/scripts/tests -p test_runtime_alpine.py -v
+
       - name: Record validation build version
         shell: bash
         run: |

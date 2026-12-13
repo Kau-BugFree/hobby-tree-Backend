@@ -9,11 +9,11 @@
   },
   {
     "Repository": "library/eclipse-temurin",
-    "Tag": "21-jre-jammy",
-    "IndexDigest": "sha256:3338ccbb726990839ce18c0e77caab082a34175fd11cc78bb860a4187f10bf38",
-    "Amd64Digest": "sha256:8ed277f7e3f513b3f7fe9be8e22bbd2a5f9ccd9a8f87dcfa49fbbb2c6a82690f",
-    "Source": "https://hub.docker.com/v2/repositories/library/eclipse-temurin/tags/21-jre-jammy",
-    "CheckedAt": "2026-10-27"
+    "Tag": "21-jre-alpine",
+    "IndexDigest": "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+    "Amd64Digest": "sha256:c788d7d9ddc1cf0cf38a1735e14792eb2ff4dc6886e9658771095b7e36a69523",
+    "Source": "https://hub.docker.com/v2/repositories/library/eclipse-temurin/tags/21-jre-alpine",
+    "CheckedAt": "2026-12-14"
   },
   {
     "Repository": "library/postgres",

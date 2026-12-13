@@ -2,6 +2,10 @@
 # Ubuntu Jammy security floors; see docs/security/runtime-review-20261213.md.
 # Run during image build and against the built image. Never access AWS or secrets.
 set -eu
+# Preserve the historical Jammy guard below; the runtime now uses reviewed APK floors.
+if [ -f /etc/alpine-release ]; then
+    exec python3 /usr/local/lib/hobbytree/check-runtime-alpine.py
+fi
 # ECR shadow/ncurses names identify sources; validate installed binary packages below.
 while read -r package minimum; do
     # ECR can report the sqlite3 source package although only libsqlite3-0 is installed.

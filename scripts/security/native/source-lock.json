@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "upstreamVersion": "2.11.0",
+  "sourceUrl": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz",
+  "sourceSha256": "61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa",
+  "patches": [
+    {
+      "cve": "CVE-2026-139881",
+      "pull": 1542,
+      "mergedCommit": "506dc1424afcfea4837f3b402aa9de0ce44e08b4",
+      "head": "37ab297fd1a32f6e22192ab881b24cb46b9abf82",
+      "upstream": "https://github.com/libexpat/libexpat/pull/1542",
+      "file": "CVE-2026-139881.patch",
+      "sha256": "10a92e36195823d64fa8b85967706063a30b1dcf48b85399ebe81722cde01129"
+    },
+    {
+      "cve": "CVE-2026-141595",
+      "pull": 1535,
+      "mergedCommit": "d6febd894fd9e1df62af203d16bd478f7e7e50b4",
+      "head": "9f447ecd39a35f0255b571af82bd298feea072d7",
+      "upstream": "https://github.com/libexpat/libexpat/pull/1535",
+      "file": "CVE-2026-141595.patch",
+      "sha256": "35b59e599d77edd4954183c6a30d913f832e87f9bcfb93ce4ea0be5316dd3666"
+    },
+    {
+      "cve": "CVE-2026-141596",
+      "pull": 1545,
+      "mergedCommit": "c878885fe8fbee8b63ab2d7068be70c83cd7f1b4",
+      "head": "855096f91d9754f5ec6f2a556329c8aa2a56d88d",
+      "upstream": "https://github.com/libexpat/libexpat/pull/1545",
+      "file": "CVE-2026-141596.patch",
+      "sha256": "8bb91dbb2648a0d5ea22794d69b299f459041c525dfe9da042d4c10a9cd0f8e4"
+    }
+  ],
+  "license": "MIT; upstream COPYING retained with compiled component"
+}

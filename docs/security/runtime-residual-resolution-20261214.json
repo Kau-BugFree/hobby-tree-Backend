@@ -1,0 +1,207 @@
+{
+  "format": 1,
+  "originalPackageFindings": 74,
+  "uniqueCves": 40,
+  "resolutions": [
+    {
+      "cve": "CVE-2021-31879",
+      "oldSource": "wget",
+      "resolution": "영향 source `wget` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2022-27943",
+      "oldSource": "gcc-12",
+      "resolution": "libiberty와 nm/nm-new 미설치. libgcc/libstdc++와 취약한 demangler를 구분한다."
+    },
+    {
+      "cve": "CVE-2022-41409",
+      "oldSource": "pcre2",
+      "resolution": "영향 source `pcre2` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2022-4899",
+      "oldSource": "libzstd",
+      "resolution": "취약한 zstd CLI 미설치. zstd-libs 1.6.0만 남는다."
+    },
+    {
+      "cve": "CVE-2024-10524",
+      "oldSource": "wget",
+      "resolution": "영향 source `wget` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2024-56433",
+      "oldSource": "shadow",
+      "resolution": "영향 source `shadow` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2025-66382",
+      "oldSource": "expat",
+      "resolution": "Expat 2.11.0은 CNA의 영향 상한 2.7.5 이후."
+    },
+    {
+      "cve": "CVE-2026-102473",
+      "oldSource": "dash",
+      "resolution": "영향 source `dash` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-102474",
+      "oldSource": "dash",
+      "resolution": "영향 source `dash` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-104357",
+      "oldSource": "libtirpc",
+      "resolution": "영향 source `libtirpc` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-105712",
+      "oldSource": "gnupg2",
+      "resolution": "JRE 설치 전용 gnupg와 gpg 의존성은 apk del로 정상 제거."
+    },
+    {
+      "cve": "CVE-2026-111951",
+      "oldSource": "curl",
+      "resolution": "공식 curl 8.24.0 소스 빌드로 실제 curl/libcurl ABI 파일 교체. HTTP/파일 상류 테스트 50개 통과."
+    },
+    {
+      "cve": "CVE-2026-112060",
+      "oldSource": "rtmpdump",
+      "resolution": "영향 source `rtmpdump` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-112061",
+      "oldSource": "rtmpdump",
+      "resolution": "영향 source `rtmpdump` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-114583",
+      "oldSource": "python3.10",
+      "resolution": "Alpine 3.24 공식 secdb의 수정 버전 충족: 3.14.10-r0."
+    },
+    {
+      "cve": "CVE-2026-120666",
+      "oldSource": "openssl",
+      "resolution": "Alpine 3.24 공식 secdb의 수정 버전 충족: 3.5.10-r0."
+    },
+    {
+      "cve": "CVE-2026-121481",
+      "oldSource": "openssl",
+      "resolution": "OpenSSL 3.5.10은 CNA가 명시한 해당 안정 계열 수정 버전."
+    },
+    {
+      "cve": "CVE-2026-121757",
+      "oldSource": "glibc",
+      "resolution": "영향 source `glibc` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-121876",
+      "oldSource": "systemd",
+      "resolution": "영향 source `systemd` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-124334",
+      "oldSource": "curl",
+      "resolution": "공식 curl 8.24.0 소스 빌드로 실제 curl/libcurl ABI 파일 교체. HTTP/파일 상류 테스트 50개 통과."
+    },
+    {
+      "cve": "CVE-2026-125700",
+      "oldSource": "curl",
+      "resolution": "공식 curl 8.24.0 소스 빌드로 실제 curl/libcurl ABI 파일 교체. HTTP/파일 상류 테스트 50개 통과."
+    },
+    {
+      "cve": "CVE-2026-127039",
+      "oldSource": "gnutls28",
+      "resolution": "GnuTLS source package/공유 라이브러리 미설치. curl은 OpenSSL 3.5.10에 연결."
+    },
+    {
+      "cve": "CVE-2026-141999",
+      "oldSource": "libtirpc",
+      "resolution": "영향 source `libtirpc` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-145112",
+      "oldSource": "glibc",
+      "resolution": "영향 source `glibc` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-145576",
+      "oldSource": "sqlite3",
+      "resolution": "SQLite 3.54.1은 CNA 수정 하한 3.53.2 / 3.54.0 이후."
+    },
+    {
+      "cve": "CVE-2026-145577",
+      "oldSource": "sqlite3",
+      "resolution": "SQLite 3.54.1은 CNA 수정 하한 3.53.2 / 3.54.0 이후."
+    },
+    {
+      "cve": "CVE-2026-148636",
+      "oldSource": "perl",
+      "resolution": "영향 source `perl` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-16599",
+      "oldSource": "wget",
+      "resolution": "영향 source `wget` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-40228",
+      "oldSource": "systemd",
+      "resolution": "영향 source `systemd` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-40558",
+      "oldSource": "perl",
+      "resolution": "영향 source `perl` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-67693",
+      "oldSource": "gnutls28",
+      "resolution": "GnuTLS source package/공유 라이브러리 미설치. curl은 OpenSSL 3.5.10에 연결."
+    },
+    {
+      "cve": "CVE-2026-85231",
+      "oldSource": "libtirpc",
+      "resolution": "영향 source `libtirpc` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-85977",
+      "oldSource": "libtirpc",
+      "resolution": "영향 source `libtirpc` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-88647",
+      "oldSource": "gnutls28",
+      "resolution": "GnuTLS source package/공유 라이브러리 미설치. curl은 OpenSSL 3.5.10에 연결."
+    },
+    {
+      "cve": "CVE-2026-88648",
+      "oldSource": "gnutls28",
+      "resolution": "GnuTLS source package/공유 라이브러리 미설치. curl은 OpenSSL 3.5.10에 연결."
+    },
+    {
+      "cve": "CVE-2026-91094",
+      "oldSource": "dpkg",
+      "resolution": "영향 source `dpkg` 미설치. 다른 libc/도구의 같은 기능을 같은 CVE로 간주하지 않는다."
+    },
+    {
+      "cve": "CVE-2026-95184",
+      "oldSource": "gnutls28",
+      "resolution": "GnuTLS source package/공유 라이브러리 미설치. curl은 OpenSSL 3.5.10에 연결."
+    },
+    {
+      "cve": "CVE-2026-95210",
+      "oldSource": "gnutls28",
+      "resolution": "GnuTLS source package/공유 라이브러리 미설치. curl은 OpenSSL 3.5.10에 연결."
+    },
+    {
+      "cve": "CVE-2026-95619",
+      "oldSource": "gcc-12",
+      "resolution": "GCC 15.2.0 libstdc++ 실제 정렬 new는 posix_memalign 경로. 영향받는 size 반올림 분기 없음. 실제 런타임 SIZE_MAX 경계 회귀를 빌드 게이트로 강제."
+    },
+    {
+      "cve": "CVE-2026-95690",
+      "oldSource": "openssl",
+      "resolution": "OpenSSL 3.5.10은 CNA가 명시한 해당 안정 계열 수정 버전."
+    }
+  ]
+}
