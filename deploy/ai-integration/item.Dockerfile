@@ -33,5 +33,5 @@ USER 0:0
 # Build-only vendored dependencies must not survive in the deployed API/worker/sync.
 RUN python -m pip uninstall -y setuptools wheel pip \
     && find /usr /bin /sbin -xdev -type f -perm /6000 -exec chmod a-s {} + \
-    && rm -f /usr/bin/infocmp
+    && rm -f /usr/bin/infocmp /usr/bin/mount /usr/bin/umount /usr/bin/nsenter /usr/bin/unshare /usr/share/perl/5.40/Archive/Tar.pm
 USER 10001:10001

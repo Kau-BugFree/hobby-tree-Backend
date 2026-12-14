@@ -1,0 +1,158 @@
+{
+  "reviewedOn": "2026-12-14",
+  "scannerVersion": "0.77.0",
+  "scannerImage": "aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36",
+  "dbMetadata": {
+    "Version": 2,
+    "NextUpdate": "2026-12-15T13:06:27.776142007Z",
+    "UpdatedAt": "2026-12-14T13:06:27.776142387Z",
+    "DownloadedAt": "2026-12-14T13:56:48.980125953Z"
+  },
+  "productionChanges": false,
+  "suppressionFiles": [],
+  "roles": {
+    "api": {
+      "imageId": "sha256:495cf0e13101632ee73fb5b51f6c2a3b33a33e020f26b7b566a7206626b1ecfc",
+      "scanSha256": "927f9c207df9b25f1f4b4418aa91eed7afebb0b6e7f2e2e14098853b19745220",
+      "createdAt": "2026-12-14T14:06:27.370449433Z",
+      "highCriticalCounts": {
+        "HIGH": 47
+      },
+      "fixAvailableCount": 0,
+      "findingSetSha256": "f6ea854ceddb908d856a129fbfbaa4fd50b4338538d7ca0541a2e8b42599ba11",
+      "cves": [
+        "CVE-2025-69720",
+        "CVE-2026-119373",
+        "CVE-2026-119374",
+        "CVE-2026-119379",
+        "CVE-2026-16742",
+        "CVE-2026-54369",
+        "CVE-2026-76642",
+        "CVE-2026-78408",
+        "CVE-2026-78409",
+        "CVE-2026-78410",
+        "CVE-2026-9538"
+      ]
+    },
+    "db": {
+      "imageId": "sha256:791290531301a2d002ee2ce66842f2d526618bf11bf463a337e9f5f049a76fae",
+      "scanSha256": "970d10116486e829da714a280486bf2ba62391f2ff45b796af3fc251bee62739",
+      "createdAt": "2026-12-14T14:06:33.103723523Z",
+      "highCriticalCounts": {
+        "HIGH": 65,
+        "CRITICAL": 1
+      },
+      "fixAvailableCount": 0,
+      "findingSetSha256": "99c418a02c00287d9d7b77ed0ae1f59e8e6fc42413532fadbeecb2bf4f27f6ac",
+      "cves": [
+        "CVE-2025-69720",
+        "CVE-2026-119373",
+        "CVE-2026-119374",
+        "CVE-2026-119379",
+        "CVE-2026-16742",
+        "CVE-2026-24882",
+        "CVE-2026-54369",
+        "CVE-2026-6653",
+        "CVE-2026-74860",
+        "CVE-2026-76642",
+        "CVE-2026-78408",
+        "CVE-2026-78409",
+        "CVE-2026-78410",
+        "CVE-2026-86138",
+        "CVE-2026-86140",
+        "CVE-2026-86142",
+        "CVE-2026-86143",
+        "CVE-2026-86144",
+        "CVE-2026-9538"
+      ]
+    },
+    "matching": {
+      "imageId": "sha256:7b3c1cfeed7c9dfc7151642d6d31c89d2e1c15abb0d7ec389cdf86f39ce48c72",
+      "scanSha256": "1b894d82b328ce1379936b5766ac03146f6ce8e034446dea9c9cf1e18c429359",
+      "createdAt": "2026-12-14T14:06:36.093024371Z",
+      "highCriticalCounts": {
+        "HIGH": 47
+      },
+      "fixAvailableCount": 0,
+      "findingSetSha256": "f6ea854ceddb908d856a129fbfbaa4fd50b4338538d7ca0541a2e8b42599ba11",
+      "cves": [
+        "CVE-2025-69720",
+        "CVE-2026-119373",
+        "CVE-2026-119374",
+        "CVE-2026-119379",
+        "CVE-2026-16742",
+        "CVE-2026-54369",
+        "CVE-2026-76642",
+        "CVE-2026-78408",
+        "CVE-2026-78409",
+        "CVE-2026-78410",
+        "CVE-2026-9538"
+      ]
+    }
+  },
+  "primarySources": [
+    "https://security-tracker.debian.org/tracker/CVE-2025-69720",
+    "https://security-tracker.debian.org/tracker/CVE-2026-119373",
+    "https://security-tracker.debian.org/tracker/CVE-2026-119374",
+    "https://security-tracker.debian.org/tracker/CVE-2026-119379",
+    "https://security-tracker.debian.org/tracker/CVE-2026-16742",
+    "https://security-tracker.debian.org/tracker/CVE-2026-24882",
+    "https://security-tracker.debian.org/tracker/CVE-2026-54369",
+    "https://security-tracker.debian.org/tracker/CVE-2026-6653",
+    "https://security-tracker.debian.org/tracker/CVE-2026-74860",
+    "https://security-tracker.debian.org/tracker/CVE-2026-76642",
+    "https://security-tracker.debian.org/tracker/CVE-2026-78408",
+    "https://security-tracker.debian.org/tracker/CVE-2026-78409",
+    "https://security-tracker.debian.org/tracker/CVE-2026-78410",
+    "https://security-tracker.debian.org/tracker/CVE-2026-86138",
+    "https://security-tracker.debian.org/tracker/CVE-2026-86140",
+    "https://security-tracker.debian.org/tracker/CVE-2026-86142",
+    "https://security-tracker.debian.org/tracker/CVE-2026-86143",
+    "https://security-tracker.debian.org/tracker/CVE-2026-86144",
+    "https://security-tracker.debian.org/tracker/CVE-2026-9538"
+  ],
+  "runtimeSurfaceProof": [
+    {
+      "role": "api",
+      "image": "hobbytree-item-prep:security478-api-hardened",
+      "removedEntryPointsVerified": true,
+      "probeNetwork": "none",
+      "probeUser": "10001:10001",
+      "packages": [
+        "libacl1=2.3.2-2+b1",
+        "libsqlite3-0=3.46.1-7+deb13u2",
+        "libsystemd0=257.13-1~deb13u1",
+        "libxml2="
+      ],
+      "deploymentApproved": false
+    },
+    {
+      "role": "db",
+      "image": "hobbytree-item-prep:security478-db-hardened",
+      "removedEntryPointsVerified": true,
+      "probeNetwork": "none",
+      "probeUser": "999:999",
+      "packages": [
+        "libacl1=2.3.2-2+b1",
+        "libsqlite3-0=3.46.1-7+deb13u2",
+        "libsystemd0=257.13-1~deb13u1",
+        "libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3"
+      ],
+      "deploymentApproved": false
+    },
+    {
+      "role": "matching",
+      "image": "hobbytree-item-prep:security478-matching-hardened",
+      "removedEntryPointsVerified": true,
+      "probeNetwork": "none",
+      "probeUser": "10001:10001",
+      "packages": [
+        "libacl1=2.3.2-2+b1",
+        "libsqlite3-0=3.46.1-7+deb13u2",
+        "libsystemd0=257.13-1~deb13u1",
+        "libxml2="
+      ],
+      "deploymentApproved": false
+    }
+  ]
+}

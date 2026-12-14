@@ -58,19 +58,13 @@ jobs:
         run: python3 deploy/ai-integration/check_containers.py --api-image hobbytree/item-api:ci --db-image hobbytree/item-db:ci --tests-image hobbytree/item-tests:ci
       - name: Collection overlay and single Compose staging (no start or provider)
         run: python3 deploy/ai-integration/collection_staging_probe.py
-      - name: Review production image vulnerabilities (no publication)
+      - name: Fresh security scan and runtime entry-point checks (no publication)
         run: |
-          mkdir -p "$RUNNER_TEMP/item-scans"
           for role in api db; do
             image="hobbytree/item-$role:ci"
-            docker run --rm \
-              -v /var/run/docker.sock:/var/run/docker.sock:ro \
-              -v "$RUNNER_TEMP/item-scans:/out" \
-              aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
-              image --image-src docker --ignorefile /dev/null --scanners vuln \
-              --severity HIGH,CRITICAL --format json --output "/out/$role.json" "$image"
-            python3 deploy/ai-integration/check_vulnerabilities.py "$RUNNER_TEMP/item-scans/$role.json" \
-              --role "$role" --image-id "$(docker image inspect --format '{{.Id}}' "$image")"
+            python3 deploy/ai-integration/check_security_surface.py --image "$image" --role "$role"
+            python3 deploy/ai-integration/scan_item_security.py --image "$image" --role "$role" \
+              --output "$RUNNER_TEMP/item-scans" --cache "$RUNNER_TEMP/item-trivy-cache"
           done
       - name: Retain full scan evidence, including residual findings
         if: always()

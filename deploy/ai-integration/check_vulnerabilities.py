@@ -4,6 +4,7 @@ from datetime import date
 import json
 from pathlib import Path
 import re
+from check_scan_freshness import validate as validate_freshness
 
 KEYS = ('VulnerabilityID', 'PkgName', 'InstalledVersion', 'Severity')
 
@@ -29,7 +30,7 @@ def validate(report, baseline, role, image_id, today=None):
     results = report.get('Results')
     if not isinstance(results, list) or not any(r.get('Class') == 'os-pkgs' and r.get('Type') == 'debian' for r in results):
         raise ValueError('OS_SCAN_MISSING')
-    language = {'api': 'python-pkg', 'db': 'gobinary'}[role]
+    language = {'api': 'python-pkg', 'matching': 'python-pkg', 'db': 'gobinary'}[role]
     if not any(r.get('Class') == 'lang-pkgs' and r.get('Type') == language for r in results):
         raise ValueError('LANGUAGE_SCAN_MISSING')
     reviewed = {tuple(row) for row in baseline['images'][role]}
@@ -52,10 +53,13 @@ def validate(report, baseline, role, image_id, today=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('report', type=Path)
-    parser.add_argument('--role', choices=('api', 'db'), required=True)
+    parser.add_argument('--role', choices=('api', 'db', 'matching'), required=True)
     parser.add_argument('--image-id', required=True)
+    parser.add_argument('--db-metadata', type=Path, required=True)
     args = parser.parse_args()
     baseline = json.loads(Path(__file__).with_name('security-review.json').read_text(encoding='utf8'))
-    counts = validate(json.loads(args.report.read_text(encoding='utf8')), baseline, args.role, args.image_id)
+    report = json.loads(args.report.read_text(encoding='utf8'))
+    validate_freshness(report, json.loads(args.db_metadata.read_text(encoding='utf8')))
+    counts = validate(report, baseline, args.role, args.image_id)
     print(json.dumps({'status': 'REVIEWED_RESIDUALS_ONLY', 'role': args.role,
                       'counts': counts, 'deploymentApproved': False}))
