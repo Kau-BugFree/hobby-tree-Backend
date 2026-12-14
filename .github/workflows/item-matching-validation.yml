@@ -1,0 +1,39 @@
+name: Item matching correction validation
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - deploy/ai-integration/matching/**
+      - deploy/ai-integration/item-matching.Dockerfile*
+      - deploy/ai-integration/test_matching_source.py
+      - .github/workflows/item-matching-validation.yml
+permissions:
+  contents: read
+jobs:
+  matching:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kau-BugFree/hobby-tree-AI
+          ref: 7efac750b65c91d00dc51f044cff048afa5529c8
+          path: ai-source
+          persist-credentials: false
+      - name: Verify source guard and export corrected source
+        run: |
+          PYTHONPATH=deploy/ai-integration python3 -m unittest discover -s deploy/ai-integration -p test_matching_source.py -v
+          python3 deploy/ai-integration/matching/prepare_matching_source.py ai-source/src/item-recommender "$RUNNER_TEMP/matching-items"
+      - name: Build local images only
+        run: |
+          docker build --build-context items="$RUNNER_TEMP/matching-items" -f deploy/ai-integration/item-matching.Dockerfile --target tests -t hobbytree/item-matching:tests .
+          docker build --build-context items="$RUNNER_TEMP/matching-items" -f deploy/ai-integration/item-matching.Dockerfile --target production -t hobbytree/item-matching:production .
+          docker build -f deploy/ai-integration/matching/postgres-test.Dockerfile -t hobbytree/item-matching:pg .
+      - name: Offline regression
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m --entrypoint python -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 hobbytree/item-matching:tests -m pytest /app/tests -q --tb=short -o cache_dir=/tmp/cache --basetemp=/tmp/tests
+      - name: PostgreSQL and cron regression (synthetic data, internal network)
+        run: |
+          python3 deploy/ai-integration/matching/check_postgres.py --tests-image hobbytree/item-matching:tests --db-image hobbytree/item-matching:pg --source "$RUNNER_TEMP/matching-items"
