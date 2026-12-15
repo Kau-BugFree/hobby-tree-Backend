@@ -206,6 +206,9 @@ A: Environment/OIDC/IAM/SSM·소유자 토글·호스트 도입 및 검증. B: �
 main push에서 직전 SHA가 두 부모 병합의 첫 부모이고 실제 변경이 모두 일반 파일인 경우만 예외를 검토한다.
 대상은 deploy/ai-integration/ 및 deploy/ai-release/ 하위와 ai-integration-validation, item-matching-validation, ai-release-validation, ai-image-release 워크플로 YAML이다.
 동일 저장소의 병합된 main PR과 두 번째 부모 SHA를 대조하고 Spotless·Docker·Flyway 및 경로별 계약·매칭·이미지 릴리스 검사의 성공과 실행 출처를 확인한다.
+같은 head에서 develop push와 main PR의 Spotless·Docker·Flyway가 함께 실행될 수 있다.
+검사 URL의 실행·작업 ID, 저장소, SHA, 워크플로 경로와 check suite를 대조한 뒤, 해당 워크플로의 develop push로 확인된 검사만 PR 판정에서 제외한다.
+각 필수 검사에 대해 해당 main PR의 작업과 실행이 모두 성공해야 한다. PR 결과가 없거나 두 개 이상이면 중단한다. push 성공으로 PR 실패를 대체하지 않는다.
 성공 시 guard 로그에 AI_ONLY_NO_BACKEND_PUBLICATION_OR_DEPLOYMENT가 남으며 validate와 push를 모두 건너뛴다. AI 이미지도 게시하지 않는다.
 메타데이터가 불완전하거나 필수 검사가 실패하면 guard에서 중단한다. 원인을 해결하고 해당 실행을 다시 시도한다.
 혼합 변경, 미분류 경로, 일괄 push, 수동 실행은 기존 백엔드 검증과 게시 승인 조건을 유지한다.

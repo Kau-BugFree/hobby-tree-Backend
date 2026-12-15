@@ -175,6 +175,66 @@ class MainScope(unittest.TestCase):
             self.runs=copy.deepcopy(original);self.runs[run_id][key]=value
             with self.subTest(key=key),self.assertRaises(C.ScopeError):self.result()
 
+    def add_develop_push(self,check):
+        # Docker and Flyway share one run, but have separate jobs in each event.
+        source=int(check['details_url'].split('/')[-3])
+        run_id=source+500
+        job=check['id']+500
+        self.runs[run_id]=dict(self.runs[source],id=run_id,check_suite_id=run_id+1000,
+                               event='push',head_branch='develop',display_title=self.head)
+        self.checks.append(dict(check,id=job,check_suite={'id':run_id+1000},
+            details_url=f'https://github.com/{C.REPOSITORY}/actions/runs/{run_id}/job/{job}'))
+        return self.runs[run_id]
+
+    def test_510_develop_push_and_main_pr_in_either_order(self):
+        self.merge(['deploy/ai-release/releases/coach.json'])
+        self.pr['head']['ref']='develop'
+        for check in list(self.checks):
+            if check['name'] in C.CORE_CHECKS:self.add_develop_push(check)
+        for reverse in (False,True):
+            with self.subTest(reverse=reverse):
+                if reverse:self.checks.reverse()
+                self.calls.clear()
+                result=self.result()
+                self.assertFalse(result['backend_required'])
+                self.assertEqual(result['verifiedChecks'],4)
+                calls=[p for p in self.calls if p.startswith('actions/runs/')]
+                self.assertCountEqual(calls,[f'actions/runs/{i}' for i in self.runs])
+
+    def test_push_cannot_supply_a_missing_failed_or_pending_pr_check(self):
+        self.merge(['deploy/ai-release/releases/coach.json'])
+        pr=self.checks[0]
+        self.add_develop_push(pr)
+        for status,conclusion in [('in_progress',None),('completed','failure'),('completed','skipped')]:
+            pr.update(status=status,conclusion=conclusion)
+            with self.subTest(status=status,conclusion=conclusion),self.assertRaises(C.ScopeError):
+                self.result()
+        pr.update(status='completed',conclusion='success')
+        self.runs[100]['conclusion']='failure'
+        with self.assertRaises(C.ScopeError):self.result()
+        self.checks.remove(pr)
+        with self.assertRaisesRegex(C.ScopeError,'CI_MISSING_OR_AMBIGUOUS'):self.result()
+
+    def test_only_a_verified_develop_push_can_accompany_a_required_pr(self):
+        self.merge(['deploy/ai-release/releases/coach.json'])
+        push=self.add_develop_push(self.checks[0])
+        original=push.copy()
+        for fields in [dict(event='pull_request',display_title='PR 443 into main'),
+                       dict(event='workflow_dispatch'),dict(head_branch='main'),dict(display_title='other'),
+                       dict(path='other.yml'),dict(check_suite_id=1),dict(head_repository={'id':2}),
+                       dict(head_sha='f'*40),dict(id=999)]:
+            push.update(original)
+            push.update(fields)
+            with self.subTest(fields=fields),self.assertRaises(C.ScopeError):self.result()
+        push.update(original)
+        self.checks[-1]['details_url']+='1'
+        with self.assertRaisesRegex(C.ScopeError,'CI_RUN_URL_INVALID'):self.result()
+
+    def test_pr_only_workflows_reject_a_same_name_push(self):
+        self.merge(['deploy/ai-release/releases/coach.json'])
+        self.add_develop_push(next(c for c in self.checks if c['name']==C.RELEASE_CHECK))
+        with self.assertRaises(C.ScopeError):self.result()
+
     def test_incomplete_overlapping_or_unbounded_pages_rejected(self):
         with self.assertRaises(C.ScopeError):C.pages(lambda p:{'check_runs':[{'id':1}],'total_count':2},'checks',key='check_runs')
         full=[{'id':n} for n in range(1,101)]
