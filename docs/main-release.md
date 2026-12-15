@@ -200,3 +200,13 @@ main에서만 실행, 최신 main SHA, Environment 운영자 승인, OIDC 및 �
 고정 릴리즈 지원 자체는 AWS/운영 설정 변경이나 배포 승인이 아니다.
 
 A: Environment/OIDC/IAM/SSM·소유자 토글·호스트 도입 및 검증. B: 특정 main SHA의 ECR 게시·snapshot·DB migration·이미지 교체·공개 검증. C: 실제 계정 쓰기 또는 유료 AI 호출은 별도 요청. 이 PR의 코드 검증 승인으로 A/B/C를 대신하지 않는다.
+
+## AI 전용 main 병합 판정 (#443)
+
+main push에서 직전 SHA가 두 부모 병합의 첫 부모이고 실제 변경이 모두 일반 파일인 경우만 예외를 검토한다.
+대상은 deploy/ai-integration/ 및 deploy/ai-release/ 하위와 ai-integration-validation, item-matching-validation, ai-release-validation, ai-image-release 워크플로 YAML이다.
+동일 저장소의 병합된 main PR과 두 번째 부모 SHA를 대조하고 Spotless·Docker·Flyway 및 경로별 계약·매칭·이미지 릴리스 검사의 성공과 실행 출처를 확인한다.
+성공 시 guard 로그에 AI_ONLY_NO_BACKEND_PUBLICATION_OR_DEPLOYMENT가 남으며 validate와 push를 모두 건너뛴다. AI 이미지도 게시하지 않는다.
+메타데이터가 불완전하거나 필수 검사가 실패하면 guard에서 중단한다. 원인을 해결하고 해당 실행을 다시 시도한다.
+혼합 변경, 미분류 경로, 일괄 push, 수동 실행은 기존 백엔드 검증과 게시 승인 조건을 유지한다.
+이 변경 자체도 백엔드 릴리스 경로에 해당하므로 main 반영 전에 기존 출처 검증과 운영 승인 조건을 별도로 검토한다.
