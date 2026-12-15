@@ -1,0 +1,58 @@
+name: Item matching correction validation
+run-name: ${{ github.event_name == 'pull_request' && format('PR {0} into {1}', github.event.pull_request.number, github.base_ref) || github.sha }}
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - deploy/ai-integration/matching/**
+      - deploy/ai-integration/check_scan_freshness.py
+      - deploy/ai-integration/check_security_surface.py
+      - deploy/ai-integration/check_vulnerabilities.py
+      - deploy/ai-integration/scan_item_security.py
+      - deploy/ai-integration/security-review.json
+      - deploy/ai-integration/item-matching.Dockerfile*
+      - deploy/ai-integration/test_matching_source.py
+      - .github/workflows/item-matching-validation.yml
+permissions:
+  contents: read
+jobs:
+  matching:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kau-BugFree/hobby-tree-AI
+          ref: 7efac750b65c91d00dc51f044cff048afa5529c8
+          path: ai-source
+          persist-credentials: false
+      - name: Verify source guard and export corrected source
+        run: |
+          PYTHONPATH=deploy/ai-integration python3 -m unittest discover -s deploy/ai-integration -p test_matching_source.py -v
+          python3 deploy/ai-integration/matching/prepare_matching_source.py ai-source/src/item-recommender "$RUNNER_TEMP/matching-items"
+      - name: Build local images only
+        run: |
+          docker build --build-context items="$RUNNER_TEMP/matching-items" -f deploy/ai-integration/item-matching.Dockerfile --target tests -t hobbytree/item-matching:tests .
+          docker build --build-context items="$RUNNER_TEMP/matching-items" -f deploy/ai-integration/item-matching.Dockerfile --target production -t hobbytree/item-matching:production .
+          docker build -f deploy/ai-integration/matching/postgres-test.Dockerfile -t hobbytree/item-matching:pg .
+      - name: Offline regression
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m --entrypoint python -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 hobbytree/item-matching:tests -m pytest /app/tests -q --tb=short -o cache_dir=/tmp/cache --basetemp=/tmp/tests
+      - name: PostgreSQL and cron regression (synthetic data, internal network)
+        run: |
+          python3 deploy/ai-integration/matching/check_postgres.py --tests-image hobbytree/item-matching:tests --db-image hobbytree/item-matching:pg --source "$RUNNER_TEMP/matching-items"
+      - name: Verify fresh production security and removed attack paths
+        run: |
+          python3 deploy/ai-integration/check_security_surface.py --image hobbytree/item-matching:production --role matching
+          python3 deploy/ai-integration/scan_item_security.py --image hobbytree/item-matching:production --role matching \
+            --output "$RUNNER_TEMP/matching-scans" --cache "$RUNNER_TEMP/matching-trivy-cache"
+      - name: Retain matching security evidence, including failures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: matching-image-vulnerability-reports
+          path: ${{ runner.temp }}/matching-scans/*.json
+          retention-days: 14
+          if-no-files-found: warn

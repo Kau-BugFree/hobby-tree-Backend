@@ -387,5 +387,86 @@
       "manifestDigest": "sha256:e3a30b936a2da950e2bc2b364f4c0f41aaccabf174bd04ba6413ab98602c4f3b",
       "evidence": "ITEM-SECURITY-441-REVIEW.md"
     }
+  },
+  "candidateReview": {
+    "registryId": "494915081306",
+    "repositories": {
+      "api": "hobbytree/ai-items"
+    },
+    "roleReviews": {
+      "api": {
+        "reviewedAt": "2026-12-15T10:17:59.920345+00:00",
+        "expiresAt": "2026-12-16T00:00:00Z",
+        "manifestDigest": "sha256:61eb6affd843c043549dbc8353d98331acccb4576abba378b0574474b1049077",
+        "sourceRevision": "7efac750b65c91d00dc51f044cff048afa5529c8",
+        "evidence": "ITEM-484-SECURITY-REVIEW.md",
+        "scanCompletedAt": "2026-12-15T19:14:45+09:00",
+        "feedUpdatedAt": "2026-12-15T19:14:45+09:00"
+      }
+    },
+    "images": {
+      "api": [
+        [
+          "CVE-2026-107161",
+          "cyrus-sasl2",
+          "2.1.28+dfsg1-9",
+          "HIGH"
+        ],
+        [
+          "CVE-2026-148636",
+          "perl",
+          "5.40.1-6+deb13u1",
+          "HIGH"
+        ],
+        [
+          "CVE-2026-151128",
+          "perl",
+          "5.40.1-6+deb13u1",
+          "UNDEFINED"
+        ],
+        [
+          "CVE-2026-151129",
+          "perl",
+          "5.40.1-6+deb13u1",
+          "UNDEFINED"
+        ],
+        [
+          "CVE-2026-3184",
+          "util-linux",
+          "2.41.5-0+deb13u1",
+          "MEDIUM"
+        ],
+        [
+          "CVE-2026-76642",
+          "util-linux",
+          "2.41.5-0+deb13u1",
+          "HIGH"
+        ],
+        [
+          "CVE-2026-78408",
+          "util-linux",
+          "2.41.5-0+deb13u1",
+          "HIGH"
+        ],
+        [
+          "CVE-2026-78409",
+          "util-linux",
+          "2.41.5-0+deb13u1",
+          "HIGH"
+        ],
+        [
+          "CVE-2026-78410",
+          "util-linux",
+          "2.41.5-0+deb13u1",
+          "HIGH"
+        ],
+        [
+          "CVE-2026-91094",
+          "dpkg",
+          "1.22.22",
+          "MEDIUM"
+        ]
+      ]
+    }
   }
 }

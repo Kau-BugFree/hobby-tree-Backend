@@ -98,6 +98,26 @@ def validate(report, baseline, *, registry, repository, digest, role, now=None):
     return dict(observed)
 
 
+def validate_candidate(report, baseline, *, registry, repository, digest, role, now=None):
+    """Check only the pinned API/worker receipt. Never replace the running image baseline."""
+    candidate = baseline['candidateReview']
+    if role != 'api' or registry != candidate['registryId']:
+        raise ValueError('CANDIDATE_SCOPE')
+    window = candidate['roleReviews']['api']
+    if digest != window['manifestDigest']:
+        raise ValueError('REVIEW_IMAGE_MISMATCH')
+    counts = validate(report, candidate, registry=registry, repository=repository,
+                      digest=digest, role=role, now=now)
+    scan = report['imageScanFindings']
+    if (scan_timestamp(scan['imageScanCompletedAt']) != timestamp(window['scanCompletedAt'])
+            or scan_timestamp(scan['vulnerabilitySourceUpdatedAt']) != timestamp(window['feedUpdatedAt'])):
+        raise ValueError('CANDIDATE_SCAN_CHANGED')
+    # validate rejects duplicates and unknown tuples. Also reject a smaller, self-consistent report.
+    if sum(counts.values()) != len(candidate['images']['api']):
+        raise ValueError('CANDIDATE_FINDINGS_CHANGED')
+    return counts
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('report', type=Path)
@@ -105,11 +125,14 @@ def main():
     parser.add_argument('--repository', required=True)
     parser.add_argument('--digest', required=True, help='Verified linux/amd64 manifest, not OCI index')
     parser.add_argument('--role', choices=('api', 'db'), required=True)
+    parser.add_argument('--candidate-api', action='store_true',
+                        help='Verify the separately reviewed API/worker candidate only')
     args = parser.parse_args()
     try:
         baseline = json.loads(Path(__file__).with_name('ecr-security-review.json').read_text(encoding='utf8'))
-        counts = validate(json.loads(args.report.read_text(encoding='utf8')), baseline,
-                          registry=args.registry, repository=args.repository, digest=args.digest, role=args.role)
+        check = validate_candidate if args.candidate_api else validate
+        counts = check(json.loads(args.report.read_text(encoding='utf8')), baseline,
+                       registry=args.registry, repository=args.repository, digest=args.digest, role=args.role)
     except (ValueError, KeyError, TypeError, AttributeError, OSError):
         print(json.dumps({'status': 'HOLD_REVIEW_REQUIRED', 'deploymentApproved': False}))
         return 1
