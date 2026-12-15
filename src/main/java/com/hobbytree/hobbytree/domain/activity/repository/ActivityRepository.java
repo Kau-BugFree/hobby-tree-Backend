@@ -83,7 +83,7 @@ public interface ActivityRepository extends JpaRepository<Activity, Long> {
           """
           SELECT a.activity_id AS "activityId", hs.hobby_stage_id AS "stageId",
                  hs.stage_number AS "stageNumber", a.activity_name AS "title",
-                 a.expected_total_minutes AS "durationMinutes"
+                 a.expected_total_minutes AS "durationMinutes", a.category AS "category"
           FROM activities a JOIN hobby_stages hs ON hs.hobby_stage_id = a.hobby_stage_id
           JOIN hobbies h ON h.hobby_id = hs.hobby_id
           WHERE hs.hobby_id = :hobbyId AND hs.stage_number <= :maxStageNumber
@@ -111,6 +111,8 @@ public interface ActivityRepository extends JpaRepository<Activity, Long> {
     String getTitle();
 
     Integer getDurationMinutes();
+
+    String getCategory();
   }
 
   // API-16's "입문 활동 기준 요약값": the published activity in each hobby's stage 0

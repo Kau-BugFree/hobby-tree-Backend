@@ -250,6 +250,96 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
     assertThat(activityIds(body.path("selfGuided"))).containsExactly(first, second, completed);
   }
 
+  // #498: the AI can only prefer or avoid an activity group when the record and the candidates
+  // carry the same catalog category.
+  @Test
+  void activityGroupsReachTheAiAndItsGroupPreferencesReachTheRanking() throws Exception {
+    var f = fixture();
+    long piano = activity(f.stage(), " 피아노 ");
+    long blank = activity(f.stage(), " ");
+    long none = activity(f.stage(), null);
+    long recordId = finishedAndAnalyzedRecord(f, "APPROPRIATE");
+    long guitar =
+        jdbc.queryForObject(
+            "SELECT activity_id FROM activity_records WHERE activity_record_id=?",
+            Long.class,
+            recordId);
+    jdbc.update("UPDATE activities SET category='기타' WHERE activity_id=?", guitar);
+    var preferences =
+        mapper.readTree(
+            "[{\"activityGroup\":\"기타\",\"category\":\"ENJOYMENT\",\"polarity\":\"NEGATIVE\"}]");
+    when(ai.profile(notNull()))
+        .thenReturn(new NextActivityProfileResponse(List.of(), preferences, null));
+    when(ai.rank(notNull()))
+        .thenReturn(
+            new NextActivityRankResponse(
+                "RECOMMENDED", List.of(new NextActivityRankResponse.Item(piano, f.stage(), 1))));
+
+    result(get(f, "/api/v1/user-hobbies/" + f.tree() + "/next-activities"));
+
+    var profile = ArgumentCaptor.forClass(NextActivityProfileRequest.class);
+    verify(ai).profile(profile.capture());
+    assertThat(profile.getValue().records())
+        .extracting(NextActivityProfileRequest.RecordInput::activityGroup)
+        .containsExactly("기타");
+    var rank = ArgumentCaptor.forClass(NextActivityRankRequest.class);
+    verify(ai).rank(rank.capture());
+    assertThat(rank.getValue().groupPreferences()).isEqualTo(preferences);
+    // A blank group must become null: the AI rejects the whole request for an empty string.
+    assertThat(rank.getValue().candidates())
+        .extracting(
+            NextActivityRankRequest.Candidate::activityId,
+            NextActivityRankRequest.Candidate::activityGroup)
+        .containsExactlyInAnyOrder(
+            tuple(piano, "피아노"), tuple(blank, null), tuple(none, null), tuple(guitar, "기타"));
+  }
+
+  @Test
+  void candidatesAlternateGroupsWithinEachStageAndKeepCompletedLast() throws Exception {
+    var f = fixture();
+    long nextStage =
+        jdbc.queryForObject(
+            "INSERT INTO hobby_stages(hobby_id,stage_number,stage_name)"
+                + " SELECT hobby_id,1,'TEST ONLY nextactivity 1' FROM user_hobbies"
+                + " WHERE user_hobby_id=? RETURNING hobby_stage_id",
+            Long.class,
+            f.tree());
+    jdbc.update("UPDATE user_hobbies SET current_stage_number=1 WHERE user_hobby_id=?", f.tree());
+    long completed = activity(f.stage(), "기타");
+    long guitar1 = activity(f.stage(), "기타");
+    long guitar2 = activity(f.stage(), "기타");
+    long guitar3 = activity(f.stage(), "기타");
+    long piano1 = activity(f.stage(), "피아노");
+    long piano2 = activity(f.stage(), "피아노");
+    long upperGuitar1 = activity(nextStage, "기타");
+    long upperGuitar2 = activity(nextStage, "기타");
+    long upperPiano = activity(nextStage, "피아노");
+    record(f.tree(), completed, "COMPLETED");
+    when(ai.profile(notNull()))
+        .thenThrow(new NextActivityAiException(NextActivityAiException.Reason.UNAVAILABLE));
+
+    for (int refresh = 0; refresh < 2; refresh++) {
+      var body = result(get(f, "/api/v1/user-hobbies/" + f.tree() + "/next-activities"));
+      assertThat(activityIds(body.path("selfGuided")))
+          .containsExactly(
+              guitar1,
+              piano1,
+              guitar2,
+              piano2,
+              guitar3,
+              upperGuitar1,
+              upperPiano,
+              upperGuitar2,
+              completed);
+    }
+  }
+
+  private long activity(long stage, String category) {
+    long id = activity(stage);
+    jdbc.update("UPDATE activities SET category=? WHERE activity_id=?", category, id);
+    return id;
+  }
+
   private List<Long> activityIds(JsonNode items) {
     return java.util.stream.StreamSupport.stream(items.spliterator(), false)
         .map(item -> item.path("activityId").asLong())

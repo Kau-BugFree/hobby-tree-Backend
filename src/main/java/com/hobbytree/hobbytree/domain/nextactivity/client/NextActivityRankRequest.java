@@ -20,5 +20,6 @@ public record NextActivityRankRequest(
       String title,
       Integer durationMinutes,
       boolean published,
-      boolean startable) {}
+      boolean startable,
+      String activityGroup) {}
 }
