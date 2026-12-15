@@ -23,6 +23,7 @@ import com.hobbytree.hobbytree.domain.tree.repository.UserHobbyRepository;
 import com.hobbytree.hobbytree.domain.user.entity.AccountStatus;
 import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
 import com.hobbytree.hobbytree.global.exception.ProjectException;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -77,7 +78,13 @@ public class NextActivityRecommendationService {
 
     Long hobbyId = tree.getHobby().getHobbyId();
     short currentStage = tree.getCurrentStageNumber();
-    List<CandidateItem> candidates = activities.findCandidatesUpToStage(hobbyId, currentStage);
+    List<Long> completedIds = records.findCompletedActivityIds(userHobbyId);
+    // #497: the app fills empty home slots from the front of selfGuided, so completed activities go
+    // last. They stay candidates because the AI offers them for replay once everything is done.
+    List<CandidateItem> candidates =
+        activities.findCandidatesUpToStage(hobbyId, currentStage).stream()
+            .sorted(Comparator.comparing(c -> completedIds.contains(c.getActivityId())))
+            .toList();
     if (candidates.isEmpty())
       return new NextActivitiesResponse(
           treeStatus,
@@ -87,7 +94,7 @@ public class NextActivityRecommendationService {
           List.of());
 
     try {
-      return rank(userHobbyId, hobbyId, treeStatus, currentStage, candidates);
+      return rank(userHobbyId, hobbyId, treeStatus, currentStage, completedIds, candidates);
     } catch (NextActivityAiException e) {
       // AI outage degrades to free browsing instead of failing the whole read - API-29's
       // completion already proved growth never depends on this AI being reachable.
@@ -105,6 +112,7 @@ public class NextActivityRecommendationService {
       Long hobbyId,
       String treeStatus,
       short currentStage,
+      List<Long> completedIds,
       List<CandidateItem> candidates) {
     var profile =
         aiClient.profile(new NextActivityProfileRequest(userHobbyId, profileRecords(userHobbyId)));
@@ -113,6 +121,7 @@ public class NextActivityRecommendationService {
             treeStatus,
             hobbyId,
             NextActivityStageConverter.toAiStage(currentStage),
+            completedIds,
             candidates.stream()
                 .map(
                     c ->

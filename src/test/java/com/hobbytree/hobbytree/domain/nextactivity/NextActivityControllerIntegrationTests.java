@@ -8,6 +8,7 @@ import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAiClient;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityAiException;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityProfileRequest;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityProfileResponse;
+import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityRankRequest;
 import com.hobbytree.hobbytree.domain.nextactivity.client.NextActivityRankResponse;
 import com.hobbytree.hobbytree.support.IntegrationTestSupport;
 import java.net.URI;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import tools.jackson.databind.JsonNode;
 
 @EnabledIfEnvironmentVariable(named = "AUTH_INTEGRATION_TEST", matches = "true")
 class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
@@ -185,16 +187,7 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
     activity(f.stage()); // a candidate must exist, or the read short-circuits before calling ai
     long kept = finishedAndAnalyzedRecord(f, "HARD");
     long deleted = finishedAndAnalyzedRecord(f, "EASY");
-    // One statement so the deferred require_activity_deletion_receipt trigger (added in V31
-    // for API-50) sees both rows already consistent when it fires at this implicit commit.
-    jdbc.update(
-        "WITH upd AS (UPDATE activity_records SET deleted_at=now()"
-            + " WHERE activity_record_id=? RETURNING deleted_at)"
-            + " INSERT INTO activity_record_deletions(record_id,deleted_at,growth_action,"
-            + "growth_before,growth_after,response_payload)"
-            + " SELECT ?,deleted_at,'NONE','{}'::jsonb,'{}'::jsonb,'{}'::jsonb FROM upd",
-        deleted,
-        deleted);
+    softDelete(deleted);
     when(ai.profile(notNull())).thenReturn(new NextActivityProfileResponse(List.of(), null, null));
     when(ai.rank(notNull())).thenReturn(new NextActivityRankResponse("NO_CANDIDATES", List.of()));
 
@@ -204,6 +197,98 @@ class NextActivityControllerIntegrationTests extends IntegrationTestSupport {
     verify(ai).profile(captor.capture());
     var recordIds = captor.getValue().records().stream().map(r -> r.recordId()).toList();
     assertThat(recordIds).contains(kept).doesNotContain(deleted);
+  }
+
+  // #497: without these ids the AI treats every candidate as new and keeps recommending the same
+  // finished activities.
+  @Test
+  void onlyThisTreesCompletedActivitiesAreSentToTheAiOnceEach() throws Exception {
+    var f = fixture();
+    long completed = activity(f.stage());
+    long partial = activity(f.stage());
+    long notDone = activity(f.stage());
+    long deleted = activity(f.stage());
+    long otherTreeOnly = activity(f.stage());
+    record(f.tree(), completed, "COMPLETED");
+    record(f.tree(), completed, "COMPLETED");
+    record(f.tree(), partial, "PARTIAL");
+    record(f.tree(), notDone, "NOT_DONE");
+    softDelete(record(f.tree(), deleted, "COMPLETED"));
+    record(otherTreeOfSameHobby(f), otherTreeOnly, "COMPLETED");
+    when(ai.profile(notNull())).thenReturn(new NextActivityProfileResponse(List.of(), null, null));
+    when(ai.rank(notNull()))
+        .thenReturn(
+            new NextActivityRankResponse(
+                "RECOMMENDED", List.of(new NextActivityRankResponse.Item(partial, f.stage(), 1))));
+
+    var body = result(get(f, "/api/v1/user-hobbies/" + f.tree() + "/next-activities"));
+
+    var captor = ArgumentCaptor.forClass(NextActivityRankRequest.class);
+    verify(ai).rank(captor.capture());
+    assertThat(captor.getValue().completedActivityIds()).containsExactly(completed);
+    // Still a candidate: the AI needs it to offer a replay once everything is completed.
+    assertThat(captor.getValue().candidates())
+        .extracting(NextActivityRankRequest.Candidate::activityId)
+        .containsExactlyInAnyOrder(completed, partial, notDone, deleted, otherTreeOnly);
+    assertThat(activityIds(body.path("selfGuided")))
+        .containsExactly(notDone, deleted, otherTreeOnly, completed);
+  }
+
+  @Test
+  void aiOutageListsCompletedActivitiesLastInSelfGuided() throws Exception {
+    var f = fixture();
+    long completed = activity(f.stage());
+    long first = activity(f.stage());
+    long second = activity(f.stage());
+    record(f.tree(), completed, "COMPLETED");
+    when(ai.profile(notNull()))
+        .thenThrow(new NextActivityAiException(NextActivityAiException.Reason.UNAVAILABLE));
+
+    var body = result(get(f, "/api/v1/user-hobbies/" + f.tree() + "/next-activities"));
+
+    assertThat(body.path("status").asText()).isEqualTo("AI_UNAVAILABLE");
+    assertThat(activityIds(body.path("selfGuided"))).containsExactly(first, second, completed);
+  }
+
+  private List<Long> activityIds(JsonNode items) {
+    return java.util.stream.StreamSupport.stream(items.spliterator(), false)
+        .map(item -> item.path("activityId").asLong())
+        .toList();
+  }
+
+  private long record(long tree, long activity, String status) {
+    return jdbc.queryForObject(
+        "INSERT INTO activity_records(user_hobby_id,activity_id,activity_status,finished_at)"
+            + " VALUES(?,?,?,now()) RETURNING activity_record_id",
+        Long.class,
+        tree,
+        activity,
+        status);
+  }
+
+  private long otherTreeOfSameHobby(Fixture f) throws Exception {
+    when(verifier.verify(any(), anyString())).thenReturn("na-other-" + UUID.randomUUID());
+    long other = result(login()).path("userId").asLong();
+    createdUsers.add(other);
+    return jdbc.queryForObject(
+        "INSERT INTO user_hobbies(user_id,hobby_id)"
+            + " SELECT ?,hobby_id FROM user_hobbies WHERE user_hobby_id=? RETURNING user_hobby_id",
+        Long.class,
+        other,
+        f.tree());
+  }
+
+  // One statement so the deferred require_activity_deletion_receipt trigger (added in V31 for
+  // API-50) sees both rows already consistent when it fires at this implicit commit.
+  private void softDelete(long recordId) {
+    jdbc.update(
+        "WITH upd AS (UPDATE activity_records SET deleted_at=now()"
+            + " WHERE activity_record_id=? RETURNING deleted_at)"
+            + " INSERT INTO activity_record_deletions(record_id,deleted_at,growth_action,"
+            + "growth_before,growth_after,response_payload)"
+            + " SELECT ?,deleted_at,'NONE','{}'::jsonb,'{}'::jsonb,'{}'::jsonb FROM upd",
+        recordId,
+        recordId);
   }
 
   private long finishedAndAnalyzedRecord(Fixture f, String reportedDifficulty) {
