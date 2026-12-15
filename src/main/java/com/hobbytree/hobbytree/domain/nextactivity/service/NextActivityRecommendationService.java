@@ -79,12 +79,8 @@ public class NextActivityRecommendationService {
     Long hobbyId = tree.getHobby().getHobbyId();
     short currentStage = tree.getCurrentStageNumber();
     List<Long> completedIds = records.findCompletedActivityIds(userHobbyId);
-    // #497: the app fills empty home slots from the front of selfGuided, so completed activities go
-    // last. They stay candidates because the AI offers them for replay once everything is done.
     List<CandidateItem> candidates =
-        activities.findCandidatesUpToStage(hobbyId, currentStage).stream()
-            .sorted(Comparator.comparing(c -> completedIds.contains(c.getActivityId())))
-            .toList();
+        orderCandidates(activities.findCandidatesUpToStage(hobbyId, currentStage), completedIds);
     if (candidates.isEmpty())
       return new NextActivitiesResponse(
           treeStatus,
@@ -133,7 +129,8 @@ public class NextActivityRecommendationService {
                             c.getTitle(),
                             c.getDurationMinutes(),
                             true,
-                            true))
+                            true,
+                            activityGroup(c.getCategory())))
                 .toList(),
             profile.signals(),
             profile.groupPreferences(),
@@ -173,6 +170,36 @@ public class NextActivityRecommendationService {
     return new NextActivitiesResponse(treeStatus, status, recommended, null, selfGuided);
   }
 
+  // #497: the app fills empty home slots from the front of selfGuided, so completed activities go
+  // last. They stay candidates because the AI offers them for replay once everything is done.
+  // #498: within a stage, take one activity from each group in turn. The AI keeps this order for
+  // equal scores, so a member without preferences sees different groups instead of the lowest ids.
+  private static List<CandidateItem> orderCandidates(
+      List<CandidateItem> candidates, List<Long> completedIds) {
+    record Bucket(boolean completed, short stageNumber, String group) {}
+    var bucketSizes = new HashMap<Bucket, Integer>();
+    var turns = new HashMap<Long, Integer>();
+    for (var c : candidates) {
+      var bucket =
+          new Bucket(
+              completedIds.contains(c.getActivityId()),
+              c.getStageNumber(),
+              activityGroup(c.getCategory()));
+      turns.put(c.getActivityId(), bucketSizes.merge(bucket, 1, Integer::sum));
+    }
+    return candidates.stream()
+        .sorted(
+            Comparator.comparing((CandidateItem c) -> completedIds.contains(c.getActivityId()))
+                .thenComparing(CandidateItem::getStageNumber)
+                .thenComparing(c -> turns.get(c.getActivityId())))
+        .toList();
+  }
+
+  // The AI rejects the whole request for a blank group, but accepts a missing one.
+  private static String activityGroup(String category) {
+    return category == null || category.isBlank() ? null : category.strip();
+  }
+
   private List<NextActivityProfileRequest.RecordInput> profileRecords(Long userHobbyId) {
     List<FinishedRecord> finished = records.findFinishedNotDeletedForProfile(userHobbyId);
     if (finished.isEmpty()) return List.of();
@@ -192,7 +219,8 @@ public class NextActivityRecommendationService {
                   r.getRecordId(),
                   r.getFinishedAt(),
                   analysis.getReportedDifficulty(),
-                  aspects(analysis));
+                  aspects(analysis),
+                  activityGroup(r.getCategory()));
             })
         .toList();
   }

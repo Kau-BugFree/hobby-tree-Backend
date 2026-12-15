@@ -9,5 +9,6 @@ public record NextActivityProfileRequest(Long userHobbyId, List<RecordInput> rec
       Long recordId,
       Instant completedAt,
       String reportedDifficulty,
-      List<NextActivityAnalyzeResponse.Aspect> aspects) {}
+      List<NextActivityAnalyzeResponse.Aspect> aspects,
+      String activityGroup) {}
 }
