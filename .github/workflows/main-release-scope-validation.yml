@@ -1,0 +1,28 @@
+name: Main release scope validation
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - scripts/ci/classify-main-change.py
+      - scripts/tests/test_main_change_scope.py
+      - scripts/ci/main-release.py
+      - scripts/ci/v5-artifact.py
+      - .github/workflows/spotless.yml
+      - .github/workflows/docker-validation.yml
+      - .github/workflows/ai-release-validation.yml
+      - .github/workflows/ecr-push.yml
+      - .github/workflows/ai-integration-validation.yml
+      - .github/workflows/item-matching-validation.yml
+      - .github/workflows/main-release-scope-validation.yml
+permissions:
+  contents: read
+jobs:
+  scope:
+    name: Main release scope (no AWS)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - name: Synthetic merge, scope, provenance and missing-check rejection
+        run: python3 -m unittest discover -s scripts/tests -p test_main_change_scope.py -v

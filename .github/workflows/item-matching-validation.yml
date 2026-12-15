@@ -1,7 +1,8 @@
 name: Item matching correction validation
+run-name: ${{ github.event_name == 'pull_request' && format('PR {0} into {1}', github.event.pull_request.number, github.base_ref) || github.sha }}
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
     paths:
       - deploy/ai-integration/matching/**
       - deploy/ai-integration/check_scan_freshness.py
