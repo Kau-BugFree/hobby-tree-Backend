@@ -2,5 +2,61 @@
   "format": 1,
   "registry_id": "494915081306",
   "repository": "hobbytree/backend",
-  "exceptions": []
+  "exceptions": [
+    {
+      "name": "CVE-2026-85231",
+      "package": "libtirpc",
+      "version": "1.3.2-2ubuntu0.1",
+      "severity": "MEDIUM",
+      "finding_sha256": "fb1e96ad2efaa5829180dc44d9269800fb4198196c5bdb7224c7cf310e51833b",
+      "reviewed_at": "2026-12-15T14:49:41+00:00",
+      "expires_at": "2026-12-16T14:00:00+00:00",
+      "reason": "No RPCSEC_GSS server in the Java HTTP application or entrypoint. Reassess if an RPC service is introduced.",
+      "evidence_url": "https://ubuntu.com/security/CVE-2026-85231"
+    },
+    {
+      "name": "CVE-2026-120666",
+      "package": "openssl",
+      "version": "3.0.2-0ubuntu1.31",
+      "severity": "MEDIUM",
+      "finding_sha256": "a95b86a1686c302abdf451c46c272e5a0f8dbf59323df7d6f6088b29b076c92f",
+      "reviewed_at": "2026-12-15T14:49:41+00:00",
+      "expires_at": "2026-12-16T14:00:00+00:00",
+      "reason": "No AES-SIV late AAD processing found. Python checks a local CA and the curl probe uses loopback HTTP. OpenSSL remains installed.",
+      "evidence_url": "https://ubuntu.com/security/CVE-2026-120666"
+    },
+    {
+      "name": "CVE-2026-85977",
+      "package": "libtirpc",
+      "version": "1.3.2-2ubuntu0.1",
+      "severity": "MEDIUM",
+      "finding_sha256": "6aa5e5da9e7142e4a7eb2e1e46171cf5d00c6a9af0fde9e1985bfc14953fb4c2",
+      "reviewed_at": "2026-12-15T14:49:41+00:00",
+      "expires_at": "2026-12-16T14:00:00+00:00",
+      "reason": "No portmapper query or pmap_getmaps usage found in the entrypoint or application. The library remains installed.",
+      "evidence_url": "https://ubuntu.com/security/CVE-2026-85977"
+    },
+    {
+      "name": "CVE-2026-40558",
+      "package": "perl",
+      "version": "5.34.0-3ubuntu1.11",
+      "severity": "MEDIUM",
+      "finding_sha256": "ac3bd641835aa97dd51b902da8de7783a58e6f44b9784ee5d1cdf31a6996a0c8",
+      "reviewed_at": "2026-12-15T14:49:41+00:00",
+      "expires_at": "2026-12-16T14:00:00+00:00",
+      "reason": "Net::FTP cannot be loaded in the runtime image. No Perl FTP path in the application or startup scripts.",
+      "evidence_url": "https://ubuntu.com/security/CVE-2026-40558"
+    },
+    {
+      "name": "CVE-2026-127039",
+      "package": "gnutls28",
+      "version": "3.7.3-4ubuntu1.9",
+      "severity": "MEDIUM",
+      "finding_sha256": "33df47318c26bf4ce83bcad2fb38a89c31cd7b5be8af28e796b316719e556650",
+      "reviewed_at": "2026-12-15T14:49:41+00:00",
+      "expires_at": "2026-12-16T14:00:00+00:00",
+      "reason": "GnuTLS is linked transitively to curl. The health check uses loopback HTTP only, no TLS certificate handling. Reassess before any new native TLS path.",
+      "evidence_url": "https://ubuntu.com/security/CVE-2026-127039"
+    }
+  ]
 }
