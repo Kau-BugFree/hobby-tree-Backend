@@ -23,6 +23,7 @@ import com.hobbytree.hobbytree.domain.tree.repository.UserHobbyRepository;
 import com.hobbytree.hobbytree.domain.user.entity.AccountStatus;
 import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
 import com.hobbytree.hobbytree.global.exception.ProjectException;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -77,7 +78,9 @@ public class NextActivityRecommendationService {
 
     Long hobbyId = tree.getHobby().getHobbyId();
     short currentStage = tree.getCurrentStageNumber();
-    List<CandidateItem> candidates = activities.findCandidatesUpToStage(hobbyId, currentStage);
+    List<Long> completedIds = records.findCompletedActivityIds(userHobbyId);
+    List<CandidateItem> candidates =
+        orderCandidates(activities.findCandidatesUpToStage(hobbyId, currentStage), completedIds);
     if (candidates.isEmpty())
       return new NextActivitiesResponse(
           treeStatus,
@@ -87,7 +90,7 @@ public class NextActivityRecommendationService {
           List.of());
 
     try {
-      return rank(userHobbyId, hobbyId, treeStatus, currentStage, candidates);
+      return rank(userHobbyId, hobbyId, treeStatus, currentStage, completedIds, candidates);
     } catch (NextActivityAiException e) {
       // AI outage degrades to free browsing instead of failing the whole read - API-29's
       // completion already proved growth never depends on this AI being reachable.
@@ -105,6 +108,7 @@ public class NextActivityRecommendationService {
       Long hobbyId,
       String treeStatus,
       short currentStage,
+      List<Long> completedIds,
       List<CandidateItem> candidates) {
     var profile =
         aiClient.profile(new NextActivityProfileRequest(userHobbyId, profileRecords(userHobbyId)));
@@ -113,6 +117,7 @@ public class NextActivityRecommendationService {
             treeStatus,
             hobbyId,
             NextActivityStageConverter.toAiStage(currentStage),
+            completedIds,
             candidates.stream()
                 .map(
                     c ->
@@ -124,7 +129,8 @@ public class NextActivityRecommendationService {
                             c.getTitle(),
                             c.getDurationMinutes(),
                             true,
-                            true))
+                            true,
+                            activityGroup(c.getCategory())))
                 .toList(),
             profile.signals(),
             profile.groupPreferences(),
@@ -164,6 +170,36 @@ public class NextActivityRecommendationService {
     return new NextActivitiesResponse(treeStatus, status, recommended, null, selfGuided);
   }
 
+  // #497: the app fills empty home slots from the front of selfGuided, so completed activities go
+  // last. They stay candidates because the AI offers them for replay once everything is done.
+  // #498: within a stage, take one activity from each group in turn. The AI keeps this order for
+  // equal scores, so a member without preferences sees different groups instead of the lowest ids.
+  private static List<CandidateItem> orderCandidates(
+      List<CandidateItem> candidates, List<Long> completedIds) {
+    record Bucket(boolean completed, short stageNumber, String group) {}
+    var bucketSizes = new HashMap<Bucket, Integer>();
+    var turns = new HashMap<Long, Integer>();
+    for (var c : candidates) {
+      var bucket =
+          new Bucket(
+              completedIds.contains(c.getActivityId()),
+              c.getStageNumber(),
+              activityGroup(c.getCategory()));
+      turns.put(c.getActivityId(), bucketSizes.merge(bucket, 1, Integer::sum));
+    }
+    return candidates.stream()
+        .sorted(
+            Comparator.comparing((CandidateItem c) -> completedIds.contains(c.getActivityId()))
+                .thenComparing(CandidateItem::getStageNumber)
+                .thenComparing(c -> turns.get(c.getActivityId())))
+        .toList();
+  }
+
+  // The AI rejects the whole request for a blank group, but accepts a missing one.
+  private static String activityGroup(String category) {
+    return category == null || category.isBlank() ? null : category.strip();
+  }
+
   private List<NextActivityProfileRequest.RecordInput> profileRecords(Long userHobbyId) {
     List<FinishedRecord> finished = records.findFinishedNotDeletedForProfile(userHobbyId);
     if (finished.isEmpty()) return List.of();
@@ -183,7 +219,8 @@ public class NextActivityRecommendationService {
                   r.getRecordId(),
                   r.getFinishedAt(),
                   analysis.getReportedDifficulty(),
-                  aspects(analysis));
+                  aspects(analysis),
+                  activityGroup(r.getCategory()));
             })
         .toList();
   }

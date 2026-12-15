@@ -104,9 +104,9 @@ class NextActivityFeedbackAnalysisServiceIntegrationTests extends IntegrationTes
     service.analyzeOne(recordId);
     verify(ai, times(1)).analyze(notNull());
     assertThat(analysisRow(recordId).get("status")).isEqualTo("PENDING");
-    assertThat(analyses.findDueForAnalysis()).extracting("recordId").doesNotContain(recordId);
+    assertThat(analyses.findDueRecordIds(50)).doesNotContain(recordId);
     expire(recordId);
-    assertThat(analyses.findDueForAnalysis()).extracting("recordId").contains(recordId);
+    assertThat(analyses.findDueRecordIds(50)).contains(recordId);
     service.analyzeOne(recordId);
     assertThat(analysisRow(recordId).get("status")).isEqualTo("ANALYZED");
     assertThat(analysisRow(recordId).get("attempts")).isEqualTo(2);
@@ -177,6 +177,49 @@ class NextActivityFeedbackAnalysisServiceIntegrationTests extends IntegrationTes
     assertThat(row.get("reported_difficulty")).isEqualTo("NEW");
     assertThat(row.get("attempts")).isEqualTo(2);
     verify(ai, times(2)).analyze(notNull());
+  }
+
+  @Test
+  void dueLookupIsBoundedOrderedAndExcludesFutureRetries() throws Exception {
+    long original = record();
+    var ids = new java.util.ArrayList<Long>();
+    ids.add(original);
+    for (int i = 0; i < 4; i++) {
+      ids.add(
+          jdbc.queryForObject(
+              "INSERT INTO activity_records(user_hobby_id,activity_id,activity_status,"
+                  + "satisfaction,perceived_difficulty,feedback_memo,finished_at)"
+                  + " SELECT user_hobby_id,activity_id,activity_status,satisfaction,"
+                  + "perceived_difficulty,feedback_memo,finished_at FROM activity_records"
+                  + " WHERE activity_record_id=? RETURNING activity_record_id",
+              Long.class,
+              original));
+    }
+    for (Long id : ids) {
+      queuePending(id);
+      jdbc.update(
+          "UPDATE activity_record_feedback_analysis SET next_attempt_at="
+              + "clock_timestamp()-interval '1 day' WHERE record_id=?",
+          id);
+    }
+    // Give every row the same eligibility time, so ties must use the stable record ID order.
+    jdbc.update(
+        "UPDATE activity_record_feedback_analysis SET next_attempt_at="
+            + "(SELECT next_attempt_at FROM activity_record_feedback_analysis WHERE record_id=?)"
+            + " WHERE record_id IN (?,?,?,?,?)",
+        original,
+        ids.get(0),
+        ids.get(1),
+        ids.get(2),
+        ids.get(3),
+        ids.get(4));
+    jdbc.update(
+        "UPDATE activity_record_feedback_analysis SET next_attempt_at="
+            + "clock_timestamp()+interval '1 hour' WHERE record_id=?",
+        original);
+    assertThat(analyses.findDueRecordIds(2)).containsExactly(ids.get(1), ids.get(2));
+    assertThat(analysisRow(ids.get(1)).get("attempts")).isEqualTo(0);
+    assertThat(analyses.findDueRecordIds(50)).doesNotContain(original);
   }
 
   private void expire(long recordId) {

@@ -53,15 +53,27 @@ public interface ActivityRecordRepository extends JpaRepository<ActivityRecord, 
   // #388: API-50 deletions drop out from :deletedAt IS NULL immediately - the next-activity AI
   // profile call must never see a deleted record's feedback again.
   @Query(
-      "SELECT ar.activityRecordId AS recordId, ar.finishedAt AS finishedAt FROM ActivityRecord ar"
+      "SELECT ar.activityRecordId AS recordId, ar.finishedAt AS finishedAt,"
+          + " ar.activity.category AS category FROM ActivityRecord ar"
           + " WHERE ar.userHobby.userHobbyId = :treeId AND ar.deletedAt IS NULL"
           + " AND ar.activityStatus <> com.hobbytree.hobbytree.domain.tree.entity.ActivityStatus.IN_PROGRESS")
   List<FinishedRecord> findFinishedNotDeletedForProfile(@Param("treeId") Long treeId);
+
+  // #497: what the next-activity AI must not offer again as new. PARTIAL/NOT_DONE stay
+  // recommendable, and an API-50 deletion makes the activity new again.
+  @Query(
+      "SELECT DISTINCT ar.activity.activityId FROM ActivityRecord ar"
+          + " WHERE ar.userHobby.userHobbyId = :treeId AND ar.deletedAt IS NULL"
+          + " AND ar.activityStatus = com.hobbytree.hobbytree.domain.tree.entity.ActivityStatus.COMPLETED"
+          + " ORDER BY ar.activity.activityId")
+  List<Long> findCompletedActivityIds(@Param("treeId") Long treeId);
 
   interface FinishedRecord {
     Long getRecordId();
 
     Instant getFinishedAt();
+
+    String getCategory();
   }
 
   // Scalar projection, not the entity - safe to read after the query's own transaction closes

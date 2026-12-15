@@ -41,6 +41,9 @@ public class NotificationService {
     this.clock = clock;
   }
 
+  // #470: notifications now carry tree/activity links, and toItem() reads those LAZY proxies.
+  // Under the ec2 profile (open-in-view:false) that must happen inside a transaction.
+  @Transactional(readOnly = true)
   public NotificationListResponse list(
       Long userId, Boolean isRead, String type, String cursor, Integer size) {
     User user =

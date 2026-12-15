@@ -7,6 +7,7 @@ public record NextActivityRankRequest(
     String treeStatus,
     Long hobbyId,
     int currentStageNumber,
+    List<Long> completedActivityIds,
     List<Candidate> candidates,
     List<String> signals,
     JsonNode groupPreferences,
@@ -19,5 +20,6 @@ public record NextActivityRankRequest(
       String title,
       Integer durationMinutes,
       boolean published,
-      boolean startable) {}
+      boolean startable,
+      String activityGroup) {}
 }

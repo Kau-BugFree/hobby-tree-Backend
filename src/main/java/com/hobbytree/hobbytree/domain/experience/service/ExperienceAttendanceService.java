@@ -15,6 +15,7 @@ import com.hobbytree.hobbytree.domain.experience.entity.ReservationStatus;
 import com.hobbytree.hobbytree.domain.experience.repository.ExperienceReservationRepository;
 import com.hobbytree.hobbytree.domain.idempotency.service.IdempotencyKeyClaim;
 import com.hobbytree.hobbytree.domain.idempotency.service.IdempotencyKeyService;
+import com.hobbytree.hobbytree.domain.notification.service.ActivityNotificationService;
 import com.hobbytree.hobbytree.domain.tree.code.TreeErrorCode;
 import com.hobbytree.hobbytree.domain.tree.entity.ActivityGrowthContribution;
 import com.hobbytree.hobbytree.domain.tree.entity.ActivityRecord;
@@ -24,6 +25,7 @@ import com.hobbytree.hobbytree.domain.tree.repository.ActivityGrowthContribution
 import com.hobbytree.hobbytree.domain.tree.repository.ActivityRecordRepository;
 import com.hobbytree.hobbytree.domain.tree.repository.ActivityRecordRepository.GrowthCounts;
 import com.hobbytree.hobbytree.domain.tree.repository.UserHobbyRepository;
+import com.hobbytree.hobbytree.domain.user.entity.User;
 import com.hobbytree.hobbytree.domain.user.repository.UserRepository;
 import com.hobbytree.hobbytree.global.apiPayload.code.GeneralErrorCode;
 import com.hobbytree.hobbytree.global.exception.ProjectException;
@@ -50,6 +52,7 @@ public class ExperienceAttendanceService {
   private final ActivityRecordRepository activityRecords;
   private final ActivityGrowthContributionRepository growthContributions;
   private final IdempotencyKeyService idempotencyKeys;
+  private final ActivityNotificationService activityNotifications;
   private final Clock clock;
   private final ObjectMapper objectMapper;
   private final TransactionTemplate transactions;
@@ -61,6 +64,7 @@ public class ExperienceAttendanceService {
       ActivityRecordRepository activityRecords,
       ActivityGrowthContributionRepository growthContributions,
       IdempotencyKeyService idempotencyKeys,
+      ActivityNotificationService activityNotifications,
       Clock clock,
       ObjectMapper objectMapper,
       PlatformTransactionManager transactionManager) {
@@ -70,6 +74,7 @@ public class ExperienceAttendanceService {
     this.activityRecords = activityRecords;
     this.growthContributions = growthContributions;
     this.idempotencyKeys = idempotencyKeys;
+    this.activityNotifications = activityNotifications;
     this.clock = clock;
     this.objectMapper = objectMapper;
     this.transactions = new TransactionTemplate(transactionManager);
@@ -174,7 +179,7 @@ public class ExperienceAttendanceService {
   @Transactional
   public ConfirmAttendanceResponse applyAttendance(
       Long userId, Long reservationId, Long userHobbyId) {
-    requireActiveLocked(userId);
+    User user = requireActiveLocked(userId);
     ExperienceReservation reservation =
         reservations
             .findOwnedForAttendance(reservationId, userId)
@@ -267,6 +272,10 @@ public class ExperienceAttendanceService {
                 atCurrentStageAfter, userHobby.getHobby().getActivitiesPerStage().intValue());
 
     reservation.confirmAttendance(now, userHobbyId, creditedForReservation);
+    // #470: a confirmed attendance is a COMPLETED ending of the linked activity. Repeat requests
+    // return from buildAttendance's ATTENDED branch before reaching here, so this runs once.
+    activityNotifications.recordCompletion(
+        user, userHobby, activity.getActivityId(), activity.getActivityName(), stageChanged);
 
     return new ConfirmAttendanceResponse(
         reservation.getReservationId(),
@@ -284,12 +293,14 @@ public class ExperienceAttendanceService {
             stageChanged));
   }
 
-  private void requireActiveLocked(Long userId) {
+  private User requireActiveLocked(Long userId) {
     if (userId == null) throw new AuthException(AuthErrorCode.ACCESS_TOKEN);
     var user =
         users.findForLogin(userId).orElseThrow(() -> new AuthException(AuthErrorCode.ACCESS_TOKEN));
     switch (user.getAccountStatus()) {
-      case ACTIVE -> {}
+      case ACTIVE -> {
+        return user;
+      }
       case PENDING_ONBOARDING -> throw new AuthException(AuthErrorCode.ONBOARDING_INCOMPLETE);
       case SUSPENDED -> throw new AuthException(AuthErrorCode.SUSPENDED);
       case WITHDRAWN -> throw new AuthException(AuthErrorCode.WITHDRAWN_ACCESS);

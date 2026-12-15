@@ -16,13 +16,13 @@ public interface ActivityRecordFeedbackAnalysisRepository
   @Query("DELETE FROM ActivityRecordFeedbackAnalysis a WHERE a.recordId = :recordId")
   void discardForRecord(@Param("recordId") Long recordId);
 
-  // Bounded batch per scheduler run; a run that empties the backlog catches up on the next tick.
+  // Only due record IDs cross the scheduler boundary; the service owns each atomic claim.
   @Query(
       value =
-          "SELECT * FROM activity_record_feedback_analysis WHERE status='PENDING'"
-              + " AND next_attempt_at <= statement_timestamp() ORDER BY next_attempt_at, record_id LIMIT 50",
+          "SELECT record_id FROM activity_record_feedback_analysis WHERE status='PENDING'"
+              + " AND next_attempt_at <= statement_timestamp() ORDER BY next_attempt_at, record_id LIMIT :batchSize",
       nativeQuery = true)
-  List<ActivityRecordFeedbackAnalysis> findDueForAnalysis();
+  List<Long> findDueRecordIds(@Param("batchSize") int batchSize);
 
   List<ActivityRecordFeedbackAnalysis> findByRecordIdInAndStatus(
       Collection<Long> recordIds, Status status);
