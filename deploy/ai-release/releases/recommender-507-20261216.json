@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "recommender-507-20261216",
+  "service": "recommender",
+  "image": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-recommender@sha256:4b5435d20eca5b2afbe5b8daf950bb7e39cfc6d48bf2c6210a6cc0c6b70e8542",
+  "previousImage": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-recommender@sha256:e75b221c6a1a240003065d2e149f80297b8ab17d01f3e4b3c17f1fca5a726d80",
+  "sourceSha": "9364bface2638fb62c54edef6782ea58d5d73df9",
+  "dataContract": "48181fb76b1f9809709528f9a237559f34981b14e032c0a629a11b43cc36fbc0",
+  "reviewedFindings": [],
+  "reviewExpiresAt": "2026-12-16T15:00:00+00:00"
+}
