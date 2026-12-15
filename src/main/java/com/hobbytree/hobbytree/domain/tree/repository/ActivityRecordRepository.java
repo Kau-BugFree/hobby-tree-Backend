@@ -58,6 +58,15 @@ public interface ActivityRecordRepository extends JpaRepository<ActivityRecord, 
           + " AND ar.activityStatus <> com.hobbytree.hobbytree.domain.tree.entity.ActivityStatus.IN_PROGRESS")
   List<FinishedRecord> findFinishedNotDeletedForProfile(@Param("treeId") Long treeId);
 
+  // #497: what the next-activity AI must not offer again as new. PARTIAL/NOT_DONE stay
+  // recommendable, and an API-50 deletion makes the activity new again.
+  @Query(
+      "SELECT DISTINCT ar.activity.activityId FROM ActivityRecord ar"
+          + " WHERE ar.userHobby.userHobbyId = :treeId AND ar.deletedAt IS NULL"
+          + " AND ar.activityStatus = com.hobbytree.hobbytree.domain.tree.entity.ActivityStatus.COMPLETED"
+          + " ORDER BY ar.activity.activityId")
+  List<Long> findCompletedActivityIds(@Param("treeId") Long treeId);
+
   interface FinishedRecord {
     Long getRecordId();
 
