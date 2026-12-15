@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "coach-507-20261216",
+  "service": "coach",
+  "image": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-coach@sha256:cca53d8ea94a8090f82725ddcde37286c5ec37ac5f5c17f36cec1fe72bba8e31",
+  "previousImage": "494915081306.dkr.ecr.ap-northeast-2.amazonaws.com/hobbytree/ai-coach@sha256:f3a87a945a90489909a9fc153388623404b8e892ad87e34613092885ef52c5bb",
+  "sourceSha": "279ea74ed9d54cd5d6f2548b9779b628dbc43350",
+  "dataContract": "5ca3ac54d5a17ba1bed134fe58814dfe28812f4215c5c3a9823d6f3d4abee167",
+  "reviewedFindings": [],
+  "reviewExpiresAt": "2026-12-16T15:00:00+00:00"
+}
