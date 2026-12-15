@@ -114,6 +114,41 @@ def pages(api,path,key=None):
     raise ScopeError('API_PAGINATION_BOUND')
 
 
+def check_run(api,check,head,workflow,runs):
+    match=re.fullmatch(r'https://github\.com/'+re.escape(REPOSITORY)+r'/actions/runs/([1-9][0-9]*)/job/([1-9][0-9]*)',
+                       check.get('details_url',''))
+    require(match is not None and int(match[2])==check.get('id'),'CI_RUN_URL_INVALID')
+    run_id=int(match[1])
+    if run_id not in runs:
+        runs[run_id]=api(f'actions/runs/{run_id}')
+    run=runs[run_id]
+    suite=check.get('check_suite',{}).get('id')
+    require(run.get('id')==run_id and run.get('head_sha')==head and run.get('path')==workflow
+            and all(run.get(key,{}).get('id')==REPOSITORY_ID for key in ('repository','head_repository'))
+            and type(suite) is int and suite>0 and suite==run.get('check_suite_id'),'CI_RUN_PROVENANCE_INVALID')
+    return run
+
+
+def verify_pr_check(api,checks,head,number,name,workflow,runs):
+    candidates=[c for c in checks if c.get('name')==name and c.get('head_sha')==head
+                and c.get('app',{}).get('slug')=='github-actions']
+    # Only these workflows also run on a develop push. Bound lookups before fetching run metadata.
+    require(1<=len(candidates)<=(2 if name in CORE_CHECKS else 1),'CI_MISSING_OR_AMBIGUOUS')
+    pr_checks=[]
+    for check in candidates:
+        run=check_run(api,check,head,workflow,runs)
+        if (name in CORE_CHECKS and run.get('event')=='push' and run.get('head_branch')=='develop'
+                and run.get('display_title')==head):
+            continue
+        require(run.get('event')=='pull_request' and run.get('display_title')==f'PR {number} into main',
+                'CI_RUN_PROVENANCE_INVALID')
+        pr_checks.append((check,run))
+    # A successful push must never replace a missing, failing or ambiguous PR check.
+    require(len(pr_checks)==1,'CI_MISSING_OR_AMBIGUOUS')
+    require(all(row.get('status')=='completed' and row.get('conclusion')=='success'
+                for row in pr_checks[0]),'CI_NOT_SUCCESSFUL')
+
+
 def reviewed_ai_pr(api,sha,head,rows):
     prs=pages(api,f'commits/{sha}/pulls')
     matched=[p for p in prs if type(p.get('number')) is int and p['number']>0
@@ -126,28 +161,10 @@ def reviewed_ai_pr(api,sha,head,rows):
     require(len(matched)==1,'ONE_MERGED_MAIN_PR_REQUIRED')
     checks=pages(api,f'commits/{head}/check-runs?filter=latest',key='check_runs')
     runs={}
-    for name,workflow in required_checks(rows).items():
-        candidates=[c for c in checks if c.get('name')==name and c.get('head_sha')==head
-                    and c.get('app',{}).get('slug')=='github-actions']
-        require(len(candidates)==1,'CI_MISSING_OR_AMBIGUOUS')
-        check=candidates[0]
-        require(check.get('status')=='completed' and check.get('conclusion')=='success','CI_NOT_SUCCESSFUL')
-        match=re.fullmatch(r'https://github\.com/'+re.escape(REPOSITORY)+r'/actions/runs/([1-9][0-9]*)/job/[1-9][0-9]*',
-                           check.get('details_url',''))
-        require(match is not None,'CI_RUN_URL_INVALID')
-        run_id=int(match[1])
-        if run_id not in runs:
-            runs[run_id]=api(f'actions/runs/{run_id}')
-        run=runs[run_id]
-        require(run.get('id')==run_id and run.get('head_sha')==head and run.get('event')=='pull_request'
-                and run.get('status')=='completed' and run.get('conclusion')=='success'
-                and run.get('display_title')==f"PR {matched[0]['number']} into main"
-                and run.get('path')==workflow
-                and all(run.get(key,{}).get('id')==REPOSITORY_ID for key in ('repository','head_repository'))
-                and type(check.get('check_suite',{}).get('id')) is int
-                and check['check_suite']['id']>0
-                and check['check_suite']['id']==run.get('check_suite_id'),'CI_RUN_PROVENANCE_INVALID')
-    return matched[0]['number'],len(required_checks(rows))
+    required=required_checks(rows)
+    for name,workflow in required.items():
+        verify_pr_check(api,checks,head,matched[0]['number'],name,workflow,runs)
+    return matched[0]['number'],len(required)
 
 
 def classify(repo,sha,event,payload,api):
