@@ -27,7 +27,7 @@ HobbyTree는 사용자의 취향과 생활 조건에 맞는 취미와 작은 첫
 | 팀명 | 버그 프리 |
 | 프로젝트 주제 | 개인 맞춤형 취미 온보딩 성장 플랫폼 |
 | 플랫폼 | Mobile Application |
-| 개발 기간 | 11주 (개발 8주 + 파일럿 3주) |
+| 개발 기간 | 11주 (개발 10주 + 파일럿 1주) |
 | Backend | Java 21, Spring Boot |
 | Database | PostgreSQL |
 | Infrastructure | AWS |
@@ -143,7 +143,8 @@ HobbyTree는 사용자의 **예산, 시간, 선호 조건** 등을 고려해 시
 
 ## 🏗 System Architecture
 
-![HobbyTree Service Architecture](docs/images/service-architecture.png)
+<img width="1531" height="883" alt="image" src="https://github.com/user-attachments/assets/5c0e91cf-0088-4a6c-8353-bad4b5e9ccdb" />
+
 
 Backend는 사용자 인증 및 권한 관리, 서비스 데이터 관리와 API 제공을 담당하며,
 AI 서비스와 연동하여 사용자 조건에 맞는 취미 및 활동 추천 결과를 제공합니다.
